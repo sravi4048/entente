@@ -152,6 +152,12 @@ ISLANDS = {
 IMPASSABLE_ISLANDS = {"SKA"}
 # Only part of a source island group belongs to the province: name -> test on the island's centre (lon, lat).
 ISLAND_FILTER = {"Stepstones": lambda lon, lat: lat < -5.5}  # the southern Stepstones, nearest Sunspear
+# Hand-placed names where the automatic spot collides with markers: code -> (lon, lat, font size).
+LABEL_AT = {
+    "FAI": (5.55, 7.0, 12),    # in open water west of the island
+    "ROC": (4.65, 5.68, 12),   # just offshore of the headland, which the markers fill
+    "GOL": (11.77, 6.3, 11),   # east end of the province, clear of the center marker
+}
 BEYOND = ("BEY", "Beyond the Wall")
 FIXED_NAMES = {"MOO": "Mountains of the Moon", "BLG": "The Bloody Gate", "RMO": "Red Mountains",
                "PRI": "Prince's Pass", "BON": "The Boneway"}
@@ -601,7 +607,16 @@ def draw_art(labels, codes, idx, land, region_of_code, geometry) -> Image.Image:
     occupied = np.zeros((H, W), np.uint8)
     texts = []
     order = list(ISLANDS) + [c for c in codes if c not in ISLANDS and c not in SEAS] + list(SEAS)
+    for c, (lon, lat, size) in LABEL_AT.items():  # pinned names claim their space first
+        x, y = (int(v) for v in px(lon, lat))
+        f = font(size, bold=c not in SEAS, italic=c in SEAS)
+        name = province_name(c)
+        bw, bh = int(d.textlength(name, font=f)) + 10, size + 18
+        cv2.rectangle(occupied, (x - bw // 2, y - bh // 2), (x + bw // 2, y + bh // 2), 1, -1)
+        texts.append((c, c in SEAS, x, y, f, [name], size + 2))
     for c in order:
+        if c in LABEL_AT:
+            continue
         name = province_name(c)
         sea = c in SEAS
         m = (labels == idx[c]).astype(np.uint8)
