@@ -75,8 +75,8 @@ LAND = {
     "TWI": ("The Twins", at("The Twins", 0.4, 0.0), 0),
     "SEG": ("Seagard", at("Seagard", -0.2, -0.6), 12),
     "FMK": ("Fairmarket", at("Fairmarket", 0.6, 0.2), 0),
-    "RIV": ("Riverrun", at("Riverrun"), 0),
-    "WAY": ("Wayfarer's Rest", at("Wayfarer's Rest", 0.2, -0.2), 0),
+    "RIV": ("Riverrun", at("Riverrun", 0.45, 0.25), 0),
+    "WAY": ("Wayfarer's Rest", (12.55, 8.75), 6),
     "HRN": ("Harrenhal", at("Harrenhal"), 0),
     "MAI": ("Maidenpool", at("Maidenpool", -0.2, 0.4), 0),
     "STY": ("Stoney Sept", at("Stoney Sept", 0.6, 0.4), 0),
@@ -88,9 +88,9 @@ LAND = {
     "GTN": ("Gulltown", at("Gulltown", -0.4, -0.5), 0),
     "RDF": ("Redfort", at("Redfort", -0.3, -0.7), 0),
     # The Westerlands
-    "CRG": ("The Crag", at("Banefort", 0.0, -0.4), 0),
+    "CRG": ("The Crag", at("Banefort", 0.0, -0.4), 6),
     "ASM": ("Ashemark", at("Ashemark", 0.3, 0.0), 0),
-    "GOL": ("Golden Tooth", at("Golden Tooth", 0.5, -0.3), 8),
+    "GOL": ("Golden Tooth", at("Golden Tooth", 0.4, -0.5), -6),
     "ROC": ("Casterly Rock", at("Faircastle", 0.6, -0.6), 0),
     "LAN": ("Lannisport", at("Lannisport", 0.4, -0.4), 0),
     "DDN": ("Deep Den", at("Deep Den", 0.0, 0.4), 0),
@@ -156,13 +156,17 @@ ISLAND_FILTER = {"Stepstones": lambda lon, lat: lat < -5.5}  # the southern Step
 LABEL_AT = {
     "FAI": (5.55, 7.0, 12),    # in open water west of the island
     "ROC": (4.65, 5.68, 12),   # just offshore of the headland, which the markers fill
-    "GOL": (11.77, 6.3, 11),   # east end of the province, clear of the center marker
+    "GOL": (12.02, 6.3, 11),   # south-east of the unit, clear of the center marker
+    "WAY": (13.08, 7.15, 10),  # below the unit in the narrow border province (two lines)
 }
+LABEL_LINES = {"WAY": ["Wayfarer's", "Rest"]}
 BEYOND = ("BEY", "Beyond the Wall")
 FIXED_NAMES = {"MOO": "Mountains of the Moon", "BLG": "The Bloody Gate", "RMO": "Red Mountains",
                "PRI": "Prince's Pass", "BON": "The Boneway"}
 FIXED_REGION = {"MOO": "vale", "BLG": "vale", "RMO": "dorne", "PRI": "dorne", "BON": "dorne"}
 IMPASSABLE_FIXED = {"MOO", "RMO"}
+# Pairs of provinces whose shared border becomes part of the Mountains of the Moon.
+MOUNTAIN_SEAMS = [("MAI", "HRN")]
 # Passes as (lon, lat) polylines and their width in pixels.
 PASSES = {
     "BLG": ([(16.9, 11.0), (18.2, 11.4), (19.4, 11.7), (19.9, 12.0)], 30),
@@ -345,7 +349,16 @@ def region_map(land: np.ndarray):
         m = poly_mask(ring_px(k["ring"])) & land
         reg[m & (reg == 0)] = REGIONS.index(HOUSE_REGION[k["house"]]) + 1
     fill_nearest(reg, land)
-    return reg
+    # The source borders are straight-edged polygons; give them the same organic wobble as province borders.
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    wx = xx + noise(90, 9, 31) + noise(28, 3.5, 32)
+    wy = yy + noise(90, 9, 33) + noise(28, 3.5, 34)
+    xi = np.clip(np.rint(wx), 0, W - 1).astype(np.int32)
+    yi = np.clip(np.rint(wy), 0, H - 1).astype(np.int32)
+    warped = reg[yi, xi]
+    warped[~land] = 0
+    fill_nearest(warped, land)
+    return warped
 
 
 def wall_line():
@@ -435,6 +448,12 @@ def build_labels():
     # land no seed reached (small kingdom fragments) joins the nearest ordinary land province
     fill_nearest(labels, land & (labels == 0), allowed={idx[c] for c in LAND})
     fill_nearest(labels, land & (labels == 0))
+    # The Mountains of the Moon run down to the Bay of Crabs: no overland route from Maidenpool to Harrenhal.
+    for a, b in MOUNTAIN_SEAMS:
+        ma, mb = (labels == idx[a]).astype(np.uint8), (labels == idx[b]).astype(np.uint8)
+        kk = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (23, 23))
+        seam = ((cv2.dilate(ma, kk) > 0) & (mb > 0)) | ((cv2.dilate(mb, kk) > 0) & (ma > 0))
+        labels[seam & land] = idx["MOO"]
 
     sea = ~land & ~island_any
     sea_seeds, sea_ids = [], []
@@ -610,10 +629,11 @@ def draw_art(labels, codes, idx, land, region_of_code, geometry) -> Image.Image:
     for c, (lon, lat, size) in LABEL_AT.items():  # pinned names claim their space first
         x, y = (int(v) for v in px(lon, lat))
         f = font(size, bold=c not in SEAS, italic=c in SEAS)
-        name = province_name(c)
-        bw, bh = int(d.textlength(name, font=f)) + 10, size + 18
+        lines = LABEL_LINES.get(c, [province_name(c)])
+        bw = max(int(d.textlength(ln, font=f)) for ln in lines) + 10
+        bh = (size + 2) * len(lines) + 16
         cv2.rectangle(occupied, (x - bw // 2, y - bh // 2), (x + bw // 2, y + bh // 2), 1, -1)
-        texts.append((c, c in SEAS, x, y, f, [name], size + 2))
+        texts.append((c, c in SEAS, x, y, f, lines, size + 2))
     for c in order:
         if c in LABEL_AT:
             continue
