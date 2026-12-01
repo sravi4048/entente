@@ -1,6 +1,7 @@
 """Generate the 'Westeros' variant as an upload-ready set (map.png + mask.png + spec.yaml).
 
-    python scripts/make_westeros_map.py [out_dir]     # default: app/examples/westeros/
+    python scripts/make_westeros_map.py [--scenario K | --all] [--no-art] [out_dir]
+    # default out_dir: app/examples/westeros/ (one sub-directory per scenario in westeros_scenarios.py)
 
 Geography comes from westeros_data/westeros_ref.json, a cropped extract of the
 fan-made GOT-Inspired-Map GIS data (cadaei, theMountainGoat and Tear; CC BY-NC-SA
@@ -14,11 +15,12 @@ Impassable ranges and passes: the Mountains of the Moon (with the Bloody Gate
 on the High Road) and the Red Mountains along Dorne's border (with the Prince's
 Pass and the Boneway).
 
-Powers are the original Seven Kingdoms as they stood in 298 AC; the Riverlands
-and the Crownlands start neutral.
+Who starts where lives in westeros_scenarios.py; all scenarios share this geometry.
+Geometry is cached under scripts/.westeros_cache/ keyed by a hash of the tables below.
 """
 from __future__ import annotations
 
+import functools
 import io
 import json
 import os
@@ -31,6 +33,13 @@ from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from app import mapbuild  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(__file__))
+from westeros_scenarios import SCENARIOS  # noqa: E402
+
+GEOM_VERSION = 2  # bump when geometry code (not just the tables below) changes
+CACHE_DIR = os.path.join(os.path.dirname(__file__), ".westeros_cache")
+EXAMPLES = os.path.join(os.path.dirname(__file__), "..", "app", "examples", "westeros")
 
 REF = json.load(open(os.path.join(os.path.dirname(__file__), "westeros_data", "westeros_ref.json")))
 LON0, LON1, LAT0, LAT1 = 0.0, 28.6, -12.2, 37.8
@@ -58,6 +67,9 @@ def at(name, dlon=0.0, dlat=0.0):
 # Land provinces: code -> (name, (lon, lat) seed, weight). The kingdom comes from the source map.
 LAND = {
     # The North (and the Gift)
+    "STW": ("Shadow Tower", (16.75, 34.35), 0),        # west end of the Wall, on the Bay of Ice
+    "CBL": ("Castle Black", (18.85, 34.3), 0),
+    "EWS": ("Eastwatch", (20.55, 34.25), 0),           # east end of the Wall, on the Bay of Seals
     "LAS": ("Last Hearth", at("Last Hearth"), 0),
     "KAR": ("Karhold", at("Karhold"), 0),
     "DEE": ("Deepwood Motte", at("Deepwood Motte", -0.8, -0.5), 0),
@@ -78,7 +90,7 @@ LAND = {
     "RIV": ("Riverrun", at("Riverrun", 0.45, 0.25), 0),
     "WAY": ("Wayfarer's Rest", (12.55, 8.75), 6),
     "HRN": ("Harrenhal", at("Harrenhal"), 0),
-    "MAI": ("Maidenpool", at("Maidenpool", -0.2, 0.4), 0),
+    "MAI": ("Maidenpool", at("Maidenpool", -0.5, -0.3), 0),   # Riverlands shore at the head of the Bay of Crabs
     "STY": ("Stoney Sept", at("Stoney Sept", 0.6, 0.4), 0),
     # The Vale
     "FIN": ("The Fingers", at("Coldwater", 0.4, 0.0), 0),
@@ -166,7 +178,7 @@ FIXED_NAMES = {"MOO": "Mountains of the Moon", "BLG": "The Bloody Gate", "RMO": 
 FIXED_REGION = {"MOO": "vale", "BLG": "vale", "RMO": "dorne", "PRI": "dorne", "BON": "dorne"}
 IMPASSABLE_FIXED = {"MOO", "RMO"}
 # Pairs of provinces whose shared border becomes part of the Mountains of the Moon.
-MOUNTAIN_SEAMS = [("MAI", "HRN")]
+MOUNTAIN_SEAMS = [("MAI", "RDF")]  # the range runs down to the Bay of Crabs: the Vale stays closed overland
 # Passes as (lon, lat) polylines and their width in pixels.
 PASSES = {
     "BLG": ([(16.9, 11.0), (18.2, 11.4), (19.4, 11.7), (19.9, 12.0)], 30),
@@ -196,21 +208,6 @@ SEAS = {  # code -> (name, [(lon, lat, weight), ...])
     "BOS": ("Bay of Seals", [(23.5, 34.0, 0)]),
 }
 
-POWERS = [  # name, adjective, color, homes, units
-    ("STARK", "Stark", "#7d8a96", ["WIN", "WHI", "DEE"], ["A WIN", "A DEE", "F WHI"]),
-    ("GREYJOY", "Greyjoy", "#2b2b2b", ["PYK", "WYK", "HAL"], ["F PYK", "F WYK", "A HAL"]),
-    ("LANNISTER", "Lannister", "#b52a2a", ["ROC", "LAN", "GOL", "ASM"], ["A ROC", "A GOL", "F LAN", "A ASM"]),
-    ("ARRYN", "Arryn", "#3a7cc4", ["EYR", "RUN", "GTN"], ["A EYR", "F RUN", "F GTN"]),
-    ("TYRELL", "Tyrell", "#4a9a3f", ["HIG", "OLD", "BIT", "GOG"], ["A HIG", "A BIT", "F OLD", "A GOG"]),
-    ("BARATHEON", "Baratheon", "#e6b830", ["STO", "DRA", "BRO", "CWR"], ["F STO", "F DRA", "A BRO", "A CWR"]),
-    ("MARTELL", "Martell", "#e07b39", ["SUN", "YRO", "STA"], ["F SUN", "A YRO", "A STA"]),
-]
-NEUTRAL_SCS = ["DRE", "ORK", "RIV", "MAI", "ARB", "TAR", "STE",          # one per house, close to home
-               "NEC", "SEG", "FAI", "HRN", "KIN", "NIG", "GOD"]          # shared
-HOMES = {h: p[0] for p in POWERS for h in p[3]}
-ADJ_ADD: list = []
-ADJ_REMOVE: list = []
-
 HOUSE_REGION = {"Stark": "north", "Night's Watch": "north", "Wildlings": "beyond", "Greyjoy": "iron",
                 "Lannister": "west", "Tully": "river", "Arryn": "vale", "Targaryen": "crown",
                 "Tyrell": "reach", "Baratheon": "storm", "Martell": "dorne"}
@@ -222,6 +219,21 @@ REGION_TINT = {
 ART_RIVERS = {"Blackwater Rush", "Green Fork", "Blue Fork", "Red Fork", "Fever", "White Knife", "Last River",
               "Weeping Water", "Mander", "Blueburn", "Cockleswent", "Honeywine", "Torentine", "Brimstone",
               "Greenblood", "The Vaith", "The Scourge", "Wendwater", "Antler", "Milkwater", None}
+
+
+# Navigable rivers: a scenario lists the routes it enables in `rivers`. Each leg becomes a fleet+army link
+# and every province on it is marked coastal, so fleets can sail upriver (they can't convoy from there).
+RIVERS = {  # route -> ([legs], [REF river indices drawn as navigable, clipped to the stretch between route provinces])
+    # Only these waterways are navigable, and scenarios enable them in this order (a prefix of the list).
+    # Greywater Watch (NEC) needs no entry: it already borders both the Bite and Ironman's Bay.
+    "trident": ([("MAI", "HRN"), ("HRN", "FMK"), ("FMK", "TWI")], [15, 5]),  # lower Trident, Green Fork
+    "blackwater": ([("KIN", "ROS"), ("ROS", "HRN")], [3, 4]),  # Blackwater Rush
+    "mander": ([("BWK", "HIG"), ("HIG", "ASF"), ("ASF", "BIT")], [38]),  # Mander
+}
+
+
+def river_legs(sc) -> list:
+    return [leg for r in (sc or {}).get("rivers", []) for leg in RIVERS[r][0]]
 
 
 # ------------------------------------------------------------------ geometry
@@ -255,14 +267,21 @@ def warp_grid(seed: int):
     return xx + dx, yy + dy
 
 
-WX, WY = warp_grid(7)
+_WARP = []
+
+
+def warp():
+    if not _WARP:
+        _WARP.extend(warp_grid(7))
+    return _WARP
 
 
 def voronoi(region: np.ndarray, seeds, labels: np.ndarray, ids) -> None:
     ys, xs = np.nonzero(region)
     if not len(ys):
         return
-    pxs, pys = WX[ys, xs], WY[ys, xs]
+    wx, wy = warp()
+    pxs, pys = wx[ys, xs], wy[ys, xs]
     best = np.full(len(ys), np.inf, dtype=np.float32)
     lab = np.zeros(len(ys), dtype=np.int32)
     for (sx, sy, w), i in zip(seeds, ids):
@@ -448,7 +467,7 @@ def build_labels():
     # land no seed reached (small kingdom fragments) joins the nearest ordinary land province
     fill_nearest(labels, land & (labels == 0), allowed={idx[c] for c in LAND})
     fill_nearest(labels, land & (labels == 0))
-    # The Mountains of the Moon run down to the Bay of Crabs: no overland route from Maidenpool to Harrenhal.
+    # The Mountains of the Moon run down to the Bay of Crabs: no overland route from Maidenpool into the Vale.
     for a, b in MOUNTAIN_SEAMS:
         ma, mb = (labels == idx[a]).astype(np.uint8), (labels == idx[b]).astype(np.uint8)
         kk = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (23, 23))
@@ -504,29 +523,43 @@ def impassable(c):
     return c == BEYOND[0] or c in IMPASSABLE_ISLANDS or c in IMPASSABLE_FIXED
 
 
-def make_spec(codes, colors):
-    scs = set(HOMES) | set(NEUTRAL_SCS)
+def spec_power(p):
+    """Scenario power -> upload spec power. The scenario's `homes` are the centers it starts with and `builds`
+    (optional) its build sites; the spec calls build sites `homes` and starting centers `centers`."""
+    out = {"name": p["name"], "adjective": p["adjective"], "color": p["color"], "homes": list(p.get("builds", p["homes"]))}
+    if "builds" in p:
+        out["centers"] = list(p["homes"])
+    out["units"] = list(p["units"])
+    return out
+
+
+def make_spec(codes, colors, scen):
+    homes = {h for p in scen["powers"] for h in p["homes"] + p.get("builds", [])}
+    scs = homes | set(scen["neutrals"])
+    legs = river_legs(scen)
+    on_river = {c for leg in legs for c in leg}
     provs = []
     for c in codes:
-        p = {"code": c, "name": province_name(c), "type": "sea" if c in SEAS else "land", "color": colors[c]}
+        p = {"code": c, "name": province_name(c), "type": "sea" if c in SEAS else ("coast" if c in on_river else "land"),
+             "color": colors[c]}
         if c in scs:
             p["sc"] = True
         if impassable(c):
             p["impassable"] = True
         provs.append(p)
     n_sc = len(scs)
+    n_pw = len(scen["powers"])
     return {
-        "name": "Westeros",
-        "description": ("The Seven Kingdoms in 298 AC. Stark, Greyjoy, Lannister, Arryn, Tyrell, Baratheon and Martell "
-                        "fight over a neutral Riverlands and Crownlands, with the Iron Throne at King's Landing. "
-                        f"7 players, {n_sc} centers, {n_sc // 2 + 1} to win."),
-        "start_year": 298,
+        "name": f"Westeros ({scen['subtitle']})" if scen.get("key") != "298-7p" else "Westeros",
+        "description": f"{scen['blurb']} {n_pw} players, {n_sc} centers, {n_sc // 2 + 1} to win.",
+        "start_year": scen["year"],
         "victory": n_sc // 2 + 1,
         "build_anywhere": False,
         "color_tolerance": 8,
-        "powers": [{"name": n, "adjective": a, "color": col, "homes": h, "units": u} for n, a, col, h, u in POWERS],
+        "powers": [spec_power(p) for p in scen["powers"]],
         "provinces": provs,
-        "adjacency": {"add": ADJ_ADD, "remove": ADJ_REMOVE},
+        "adjacency": {"add": [list(x) for x in scen.get("adj_add", [])] + [[a, b, "both"] for a, b in legs],
+                      "remove": [list(x) for x in scen.get("adj_remove", [])]},
         "rules": ("Standard Diplomacy rules. Impassable: Beyond the Wall, Skagos, the Mountains of the Moon and the Red "
                   "Mountains. The Vale is entered overland only through the Bloody Gate, the North only through "
                   "Moat Cailin, and Dorne only through the Prince's Pass and the Boneway.\n\n"
@@ -542,13 +575,42 @@ def hexrgb(c):
     return tuple(int(c[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def font(size, bold=False, italic=False):
-    base = "/usr/share/fonts/truetype/dejavu/DejaVuSerif"
-    path = base + ("-BoldItalic" if bold and italic else "-Bold" if bold else "-Italic" if italic else "") + ".ttf"
+@functools.lru_cache(None)
+def font_dir() -> str:
+    """DejaVu Serif is the art's typeface. Linux has it in /usr/share/fonts; elsewhere point WESTEROS_FONT_DIR at a
+    folder holding DejaVuSerif*.ttf (matplotlib ships them in mpl-data/fonts/ttf)."""
+    dirs = [os.environ.get("WESTEROS_FONT_DIR", ""), "/usr/share/fonts/truetype/dejavu"]
     try:
-        return ImageFont.truetype(path, size)
-    except OSError:
-        return ImageFont.load_default()
+        import matplotlib
+        dirs.append(os.path.join(os.path.dirname(matplotlib.__file__), "mpl-data", "fonts", "ttf"))
+    except ImportError:
+        pass
+    for d in dirs:
+        if d and os.path.exists(os.path.join(d, "DejaVuSerif-Bold.ttf")):
+            return d
+    sys.exit("DejaVu Serif fonts not found: set WESTEROS_FONT_DIR (the art would otherwise fall back to a tiny font)")
+
+
+@functools.lru_cache(None)
+def font(size, bold=False, italic=False):
+    style = "-BoldItalic" if bold and italic else "-Bold" if bold else "-Italic" if italic else ""
+    return ImageFont.truetype(os.path.join(font_dir(), f"DejaVuSerif{style}.ttf"), size)
+
+
+def crossing(labels, ia, ib, touch=4):
+    """Closest pixel pair between two provinces, or (None, None) if they already share a border."""
+    pts = []
+    for i in (ia, ib):
+        m = (labels == i).astype(np.uint8)
+        edge = m & ~(cv2.erode(m, np.ones((3, 3), np.uint8)) > 0)
+        ys, xs = np.nonzero(edge)
+        k = max(1, len(xs) // 1500)
+        pts.append(np.stack([xs[::k], ys[::k]], 1).astype(np.float32))
+    dd = np.hypot(pts[0][:, None, 0] - pts[1][None, :, 0], pts[0][:, None, 1] - pts[1][None, :, 1])
+    i, j = np.unravel_index(int(dd.argmin()), dd.shape)
+    if dd[i, j] <= touch:
+        return None, None
+    return tuple(pts[0][i]), tuple(pts[1][j])
 
 
 def region_of(c, region_of_code):
@@ -561,7 +623,7 @@ def region_of(c, region_of_code):
     return FIXED_REGION[c]
 
 
-def draw_art(labels, codes, idx, land, region_of_code, geometry) -> Image.Image:
+def draw_art(labels, codes, idx, land, region_of_code, geometry, sc=None) -> Image.Image:
     is_sea = np.isin(labels, [idx[c] for c in SEAS])
     rgb = np.zeros((H, W, 3), np.float32)
     rgb[:] = hexrgb("#a9c6d6")
@@ -602,6 +664,14 @@ def draw_art(labels, codes, idx, land, region_of_code, geometry) -> Image.Image:
     for r in REF["rivers"]:
         if r["name"] in ART_RIVERS:
             d.line(ring_px(r["line"]), fill="#6f9ab3", width=2, joint="curve")
+    for route in (sc or {}).get("rivers", []):  # navigable stretch: first to last point inside the route's provinces
+        legs, rivers = RIVERS[route]
+        ids = {idx[c] for leg in legs for c in leg}
+        for i in rivers:
+            pts = ring_px(REF["rivers"][i]["line"])
+            on = [k for k, (x, y) in enumerate(pts) if 0 <= x < W and 0 <= y < H and labels[int(y), int(x)] in ids]
+            if on:
+                d.line(pts[on[0]:on[-1] + 1], fill="#4f86a8", width=5, joint="curve")
     for lk in REF["lakes"]:
         d.polygon(ring_px(lk["ring"]), fill="#8fb4c9", outline="#6f9ab3")
     for rd in REF["roads"]:
@@ -619,6 +689,19 @@ def draw_art(labels, codes, idx, land, region_of_code, geometry) -> Image.Image:
     d.line(wl, fill="#f8fcff", width=8)
     d.line([(x, y - 4) for x, y in wl], fill="#8ea6b8", width=1)
     d.line([(x, y + 4) for x, y in wl], fill="#62788a", width=1)
+
+    # added adjacencies between provinces that don't visibly touch: a dashed crossing at the narrowest gap
+    for a_, b_, *_ in (sc or {}).get("adj_add", []):
+        pa, pb = crossing(labels, idx[a_], idx[b_])
+        if pa is None:
+            continue
+        n = max(2, int(np.hypot(pb[0] - pa[0], pb[1] - pa[1]) // 7))
+        for i in range(0, n, 2):
+            t0, t1 = i / n, min(1.0, (i + 1) / n)
+            d.line([(pa[0] + (pb[0] - pa[0]) * t0, pa[1] + (pb[1] - pa[1]) * t0),
+                    (pa[0] + (pb[0] - pa[0]) * t1, pa[1] + (pb[1] - pa[1]) * t1)], fill="#3e3528", width=3)
+        for x, y in (pa, pb):
+            d.ellipse([x - 3, y - 3, x + 3, y + 3], fill="#3e3528")
 
     # names: largest free spot inside the province, clear of the unit and center markers
     k = geometry["scale"]
@@ -728,23 +811,166 @@ def draw_art(labels, codes, idx, land, region_of_code, geometry) -> Image.Image:
             d.text((x, y0 + len(shown) * lh - 3), c, fill="#6b5c48" if not sea else "#4f7a94", font=font(11),
                    anchor="mm", stroke_width=1, stroke_fill=halo_c)
     d.text((W - 26, H - 40), "WESTEROS", fill="#3e3528", font=font(34, bold=True), anchor="rb")
-    d.text((W - 26, H - 80), "298 AC", fill="#5a4c3a", font=font(16, italic=True), anchor="rb")
+    d.text((W - 26, H - 80), (sc or {}).get("subtitle", "298 AC"), fill="#5a4c3a", font=font(16, italic=True), anchor="rb")
     d.text((W - 26, H - 14), "Geography: GOT-Inspired-Map (cadaei, theMountainGoat, Tear), CC BY-NC-SA 3.0",
            fill="#4f6a7a", font=font(10, italic=True), anchor="rb")
     return img
 
 
-# ------------------------------------------------------------------ main
-def main(out_dir: str) -> None:
-    labels, codes, idx, land, region_of_code = build_labels()
+def draw_start(art: Image.Image, labels, idx, geometry, sc) -> Image.Image:
+    """The art plus the scenario's opening: provinces owned at the start tinted in their power's color, every supply
+    center (fill = owner at the start, white with a dot = neutral; one ring per power that may build there, in that
+    power's color), the starting armies (circles) and fleets (squares), and a legend.
+    A preview for players; the upload uses the plain art, since the site draws units and centers itself."""
+    img = art.convert("RGB")
+    arr = np.array(img).astype(np.float32)
+    for p in sc["powers"]:
+        m = np.isin(labels, [idx[h] for h in p["homes"]])
+        arr[m] = arr[m] * 0.55 + np.array(hexrgb(p["color"])) * 0.45
+    img = Image.fromarray(arr.astype(np.uint8))
+    d = ImageDraw.Draw(img)
+    k = geometry["scale"]
+    provs = geometry["provinces"]
+    owner = {h: p for p in sc["powers"] for h in p["homes"]}
+    builders = {}  # center -> powers that build there, owner first
+    for p in sc["powers"]:
+        for h in p.get("builds", p["homes"]):
+            builders.setdefault(h, []).append(p)
+    for h, bs in builders.items():
+        bs.sort(key=lambda p: owner.get(h) is not p)
+
+    def ink(col):  # readable letter color on a power's fill
+        r, g, b = hexrgb(col)
+        return "#111111" if 0.299 * r + 0.587 * g + 0.114 * b > 150 else "#ffffff"
+
+    def center(x, y, r, fill, rings, dot):
+        """A center marker: dark-edged rings (innermost first) around a filled disc."""
+        for i in reversed(range(len(rings))):
+            ro = r + 3 + 5 * (i + 1)
+            d.ellipse([x - ro - 1, y - ro - 1, x + ro + 1, y + ro + 1], fill="#2b241a")
+            d.ellipse([x - ro, y - ro, x + ro, y + ro], fill=rings[i])
+        d.ellipse([x - r - 3, y - r - 3, x + r + 3, y + r + 3], fill="#2b241a")
+        d.ellipse([x - r, y - r, x + r, y + r], fill=fill, outline="#f4efe3", width=2)
+        if dot:
+            d.ellipse([x - r / 3, y - r / 3, x + r / 3, y + r / 3], fill="#2b241a")
+
+    for c in sorted(set(owner) | set(sc["neutrals"])):
+        g = provs[c]
+        x, y = g.get("scpos", g["unit"])
+        center(x, y, 8 * k + 2, owner[c]["color"] if c in owner else "#ffffff",
+               [b["color"] for b in builders.get(c, [])], c not in owner)
+    for p in sc["powers"]:
+        for u in p["units"]:
+            kind, loc = u.split()
+            x, y = provs[loc.split("/")[0]]["unit"]
+            r = 14 * k + 2
+            box = [x - r, y - r, x + r, y + r]
+            if kind == "A":
+                d.ellipse([b + o for b, o in zip(box, (-2, -2, 2, 2))], fill="#2b241a")
+                d.ellipse(box, fill=p["color"], outline="#f4efe3", width=2)
+            else:
+                d.rounded_rectangle([b + o for b, o in zip(box, (-2, -2, 2, 2))], radius=5, fill="#2b241a")
+                d.rounded_rectangle(box, radius=4, fill=p["color"], outline="#f4efe3", width=2)
+            d.text((x, y + 1), kind, fill=ink(p["color"]), font=font(int(r * 1.15), bold=True), anchor="mm")
+
+    # legend, bottom left: narrow enough to stay in the Sunset Sea, clear of the Arbor and the Shield Islands
+    n_sc = len(set(owner) | set(sc["neutrals"]))
+    lh, w, x0 = 24, 236, 14
+    hgt = (len(sc["powers"]) + 6) * lh + 28
+    y0 = H - 50 - hgt
+    fs = font(13)
+    d.rounded_rectangle([x0, y0, x0 + w, y0 + hgt], radius=8, fill="#f4efe3", outline="#3e3528", width=2)
+    d.text((x0 + 12, y0 + 8), "Opening position", fill="#2b241a", font=font(16, bold=True))
+    cols = (x0 + 154, x0 + w - 12)
+    for cx_, t, an in zip(cols, ("homes", "units"), ("mt", "rt")):
+        d.text((cx_, y0 + 8 + lh), t, fill="#4a3f30", font=fs, anchor=an)
+    for i, p in enumerate(sc["powers"]):
+        yy = y0 + 12 + (i + 2) * lh
+        na = sum(u[0] == "A" for u in p["units"])
+        d.rounded_rectangle([x0 + 12, yy, x0 + 30, yy + 16], radius=3, fill=p["color"], outline="#3e3528")
+        d.text((x0 + 38, yy + 8), p["adjective"], fill="#2b241a", font=font(13, bold=True), anchor="lm")
+        d.text((cols[0], yy + 8), str(len(p.get("builds", p["homes"]))), fill="#2b241a", font=fs, anchor="mm")
+        d.text((cols[1], yy + 8), f"{na}A {len(p['units']) - na}F", fill="#2b241a", font=fs, anchor="rm")
+    yy = y0 + 12 + (len(sc["powers"]) + 2) * lh + 10
+    cx = x0 + 23
+    grey = "#8a7a60"
+    center(cx, yy, 6, grey, [grey], False)
+    d.text((x0 + 42, yy), "ring: a home (build site)", fill="#2b241a", font=fs, anchor="lm")
+    yy += lh + 4
+    center(cx, yy, 6, grey, [], False)
+    d.text((x0 + 42, yy), "fill: owner at the start", fill="#2b241a", font=fs, anchor="lm")
+    yy += lh + 4
+    center(cx, yy, 6, "#ffffff", [], True)
+    d.text((x0 + 42, yy), f"{len(sc['neutrals'])} neutral centers", fill="#2b241a", font=fs, anchor="lm")
+    d.text((x0 + 42, yy + lh), f"{n_sc} centers, {n_sc // 2 + 1} to win", fill="#2b241a", font=fs, anchor="lm")
+    return img
+
+
+# ------------------------------------------------------------------ cache + main
+def geom_key() -> str:
+    import hashlib
+    tables = repr((GEOM_VERSION, LAND, ISLANDS, sorted(IMPASSABLE_ISLANDS), BEYOND, FIXED_NAMES, sorted(IMPASSABLE_FIXED),
+                   MOUNTAIN_SEAMS, PASSES, SEAS, LON0, LON1, LAT0, LAT1, SC))
+    ref = os.path.join(os.path.dirname(__file__), "westeros_data", "westeros_ref.json")
+    return hashlib.sha1((tables + str(os.path.getsize(ref))).encode()).hexdigest()[:12]
+
+
+def geometry():
+    """Province labels + mask, cached on disk by a hash of the geometry tables."""
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    path = os.path.join(CACHE_DIR, f"geom-{geom_key()}.npz")
+    if os.path.exists(path):
+        z = np.load(path, allow_pickle=False)
+        codes = [str(c) for c in z["codes"]]
+        roc = json.loads(str(z["region_of_code"]))
+        labels, land = z["labels"], z["land"]
+    else:
+        labels, codes, _, land, roc = build_labels()
+        np.savez_compressed(path, labels=labels, land=land, codes=np.array(codes), region_of_code=json.dumps(roc))
+    idx = {c: i + 1 for i, c in enumerate(codes)}
     colors = mask_colors(codes)
     mask = np.zeros((H, W, 3), np.uint8)
     for c in codes:
         mask[labels == idx[c]] = hexrgb(colors[c])
     buf = io.BytesIO()
     Image.fromarray(mask).save(buf, "PNG")
-    spec = make_spec(codes, colors)
-    res = mapbuild.build(spec, buf.getvalue(), has_display=True)
+    return {"labels": labels, "codes": codes, "idx": idx, "land": land, "region_of_code": roc,
+            "colors": colors, "mask": mask, "mask_png": buf.getvalue()}
+
+
+def scenario(key: str, data=None) -> dict:
+    sc = dict((data or SCENARIOS)[key])
+    sc["key"] = key
+    return sc
+
+
+def base_graph(g=None) -> dict:
+    """Adjacency of the bare geometry (no overrides), cached as JSON: {"adjacency": [...], "types": {...}}."""
+    path = os.path.join(CACHE_DIR, f"graph-{geom_key()}.json")
+    if os.path.exists(path):
+        return json.load(open(path))
+    g = g or geometry()
+    sc = scenario("298-7p")
+    sc["adj_add"], sc["adj_remove"] = [], []
+    res = mapbuild.build(make_spec(g["codes"], g["colors"], sc), g["mask_png"], has_display=True)
+    if not res.ok:
+        raise SystemExit(f"base geometry doesn't build: {res.errors}")
+    types = {}
+    for line in res.map_text.splitlines():
+        parts = line.split()
+        if len(parts) > 2 and parts[1].upper() in g["idx"] and parts[2] == "ABUTS":
+            types[parts[1].upper()] = parts[0]
+    out = {"adjacency": res.adjacency, "types": types, "units": {k: v["unit"] for k, v in res.geometry["provinces"].items()}}
+    with open(path, "w") as f:
+        json.dump(out, f)
+    return out
+
+
+def build_scenario(key: str, out_dir: str, art: bool = True, g=None) -> mapbuild.Result:
+    g = g or geometry()
+    sc = scenario(key)
+    spec = make_spec(g["codes"], g["colors"], sc)
+    res = mapbuild.build(spec, g["mask_png"], has_display=True)
     os.makedirs(out_dir, exist_ok=True)
     debug = os.environ.get("WESTEROS_DEBUG")
     if res.ok:
@@ -754,24 +980,39 @@ def main(out_dir: str) -> None:
         mapbuild.engine_check(path, res)
         if not debug:
             os.remove(path)
-    Image.fromarray(mask).save(os.path.join(out_dir, "mask.png"))
-    if res.geometry:
-        draw_art(labels, codes, idx, land, region_of_code, res.geometry).save(os.path.join(out_dir, "map.png"))
+    Image.fromarray(g["mask"]).save(os.path.join(out_dir, "mask.png"))
+    if art and res.geometry:
+        img = draw_art(g["labels"], g["codes"], g["idx"], g["land"], g["region_of_code"], res.geometry, sc)
+        img.save(os.path.join(out_dir, "map.png"))
+        draw_start(img, g["labels"], g["idx"], res.geometry, sc).save(os.path.join(out_dir, "start.png"))
     if debug:
         with open(os.path.join(out_dir, "_report.json"), "w") as f:
             json.dump(res.report(), f, indent=1)
-        if res.geometry:
-            with open(os.path.join(out_dir, "_geometry.json"), "w") as f:
-                json.dump(res.geometry, f)
-    header = ("# Westeros, 298 AC: a 7-player Entente variant. Generated by scripts/make_westeros_map.py.\n"
+    header = (f"# Westeros, {sc['subtitle']}: a {len(sc['powers'])}-player Entente variant. "
+              f"Generated by scripts/make_westeros_map.py --scenario {key}.\n"
               "# Upload this file with map.png + mask.png.\n"
               "# Geography derived from the GOT-Inspired-Map data (cadaei, theMountainGoat, Tear), CC BY-NC-SA 3.0.\n")
     with open(os.path.join(out_dir, "spec.yaml"), "w") as f:
         f.write(header + yaml.safe_dump(spec, sort_keys=False, allow_unicode=True, width=120))
-    print("errors:", res.errors)
-    print("warnings:", res.warnings)
-    print("stats:", res.stats)
+    print(f"[{key}] errors: {res.errors}  warnings: {res.warnings}")
+    print(f"[{key}] stats: {res.stats}")
+    return res
+
+
+def main(argv) -> None:
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--scenario", "-s", action="append", help=f"one of {list(SCENARIOS)} (repeatable)")
+    ap.add_argument("--all", action="store_true", help="build every scenario")
+    ap.add_argument("--no-art", action="store_true", help="skip map.png (fast check)")
+    ap.add_argument("out_dir", nargs="?", default=EXAMPLES, help="parent dir; each scenario goes in <out_dir>/<key>/")
+    a = ap.parse_args(argv)
+    keys = list(SCENARIOS) if a.all else (a.scenario or ["298-7p"])
+    g = geometry()
+    base_graph(g)
+    for k in keys:
+        build_scenario(k, os.path.join(a.out_dir, k), art=not a.no_art, g=g)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "app", "examples", "westeros"))
+    main(sys.argv[1:])

@@ -171,8 +171,11 @@ def normalize_spec(raw: dict, res: Result) -> dict:
             color = DEFAULT_COLORS[i % len(DEFAULT_COLORS)]
         homes = [str(h).strip().upper() for h in pw.get("homes") or []]
         units = [" ".join(str(u).strip().upper().split()) for u in pw.get("units") or []]
-        spec["powers"].append({"name": name, "adjective": adj[:20], "color": "#" + color.lstrip("#").lower(),
-                               "homes": homes, "units": units})
+        entry = {"name": name, "adjective": adj[:20], "color": "#" + color.lstrip("#").lower(),
+                 "homes": homes, "units": units}
+        if pw.get("centers") is not None:  # optional: centers owned at the start, when they differ from the homes
+            entry["centers"] = [str(c).strip().upper() for c in pw["centers"]]
+        spec["powers"].append(entry)
     if not (2 <= len(spec["powers"]) <= 20):
         e.append("A map needs between 2 and 20 powers.")
 
@@ -375,7 +378,8 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
         if p["type"] == "sea":
             continue
         touches_sea = any(n in seas for n in neighbours[p["code"]])
-        if p["type"] == "coast" and not touches_sea:
+        river = any(p["code"] in (a.split("/")[0], b.split("/")[0]) and k != "army" for a, b, k in spec["adjacency"]["add"])
+        if p["type"] == "coast" and not touches_sea and not river:
             res.warnings.append(f"{p['code']} is marked coast but touches no sea; fleets can't use it.")
         p["type"] = "coast" if touches_sea or p["type"] == "coast" else "land"
         if p["coasts"] and not touches_sea:
@@ -471,19 +475,23 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
 
     # ---- powers, homes, units
     scs = [p["code"] for p in provs if p["sc"]]
-    homes_owner: Dict[str, str] = {}
+    # homes = build sites; centers (optional, default = homes) = centers owned at the start. Two powers may
+    # share a home (both can build there while they hold it), but a center starts with at most one owner.
+    homes_owner: Dict[str, str] = {}  # starting owner of each center
     occupied = set()
     for pw in spec["powers"]:
         if not pw["homes"]:
             res.errors.append(f"{pw['name']} needs at least one home supply center.")
-        for hcode in pw["homes"]:
-            if hcode not in by_code:
-                res.errors.append(f"{pw['name']}: home {hcode} isn't a province.")
-            elif not by_code[hcode]["sc"]:
-                res.errors.append(f"{pw['name']}: home {hcode} must be a supply center (set \"sc\": true).")
-            elif hcode in homes_owner:
-                res.errors.append(f"{hcode} is a home center of both {homes_owner[hcode]} and {pw['name']}.")
-            else:
+        for what, codes_ in (("home", pw["homes"]), ("center", pw.get("centers", []))):
+            for hcode in codes_:
+                if hcode not in by_code:
+                    res.errors.append(f"{pw['name']}: {what} {hcode} isn't a province.")
+                elif not by_code[hcode]["sc"]:
+                    res.errors.append(f"{pw['name']}: {what} {hcode} must be a supply center (set \"sc\": true).")
+        for hcode in pw.get("centers", pw["homes"]):
+            if hcode in homes_owner:
+                res.errors.append(f"{hcode} is a starting center of both {homes_owner[hcode]} and {pw['name']}.")
+            elif hcode in by_code:
                 homes_owner[hcode] = pw["name"]
         if not pw["units"]:
             res.errors.append(f"{pw['name']} needs at least one starting unit.")
@@ -557,6 +565,8 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
     lines += ["", f"BEGIN SPRING {spec['start_year']} MOVEMENT", ""]
     for pw in spec["powers"]:
         lines.append(f"{pw['name']} ({pw['adjective'].upper()}) {' '.join(pw['homes'])}")
+        if "centers" in pw:
+            lines.append(f"CENTERS {' '.join(pw['centers'])}")
         lines += pw["units"]
         lines.append("")
     neutrals = [c for c in scs if c not in homes_owner]
