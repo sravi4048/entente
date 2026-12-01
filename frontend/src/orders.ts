@@ -17,6 +17,8 @@ export interface PowerMeta {
   name: string;
   adjective: string;
   color: string;
+  /** Build sites, sent only when they differ from the starting centers. */
+  homes?: string[];
 }
 
 export interface MapData {

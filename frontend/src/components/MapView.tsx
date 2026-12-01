@@ -309,6 +309,13 @@ export default function MapView({ map, board, orders = [], highlights, selected,
     return m;
   }, [board]);
 
+  // center -> powers that may build there (only for maps whose build sites differ from the starting centers)
+  const builders = useMemo(() => {
+    const m: Record<string, string[]> = {};
+    for (const pw of geo.powers ?? []) for (const h of pw.homes ?? []) (m[h] ??= []).push(pw.name);
+    return m;
+  }, [geo]);
+
   const units = useMemo(() => {
     const out: { power: string; type: string; loc: string; dislodged: boolean }[] = [];
     for (const [power, list] of Object.entries(board?.units ?? {}))
@@ -530,6 +537,9 @@ export default function MapView({ map, board, orders = [], highlights, selected,
           {Object.entries(geo.provinces).map(([id, p]) =>
             p.sc && p.scpos ? (
               <g key={id} transform={`translate(${p.scpos[0]} ${p.scpos[1]}) scale(${k})`}>
+                {[...(builders[id] ?? [])].reverse().map((pw, i, all) => (
+                  <circle key={pw} r={9.5 + 4 * (all.length - i)} fill={powerColor(pw)} stroke="#2b2620" strokeWidth={1.4} />
+                ))}
                 <circle r={9.5} fill={scOwner[id] ? powerColor(scOwner[id]) : "#f6f1e6"} stroke="#2b2620" strokeWidth={2.2} />
                 <circle r={4} fill="none" stroke={scOwner[id] ? "#fff" : "#2b2620"} strokeWidth={1.6} />
               </g>

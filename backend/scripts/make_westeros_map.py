@@ -819,8 +819,8 @@ def draw_art(labels, codes, idx, land, region_of_code, geometry, sc=None) -> Ima
 
 def draw_start(art: Image.Image, labels, idx, geometry, sc) -> Image.Image:
     """The art plus the scenario's opening: provinces owned at the start tinted in their power's color, every supply
-    center (fill = owner at the start, white with a dot = neutral; one ring per power that may build there, in that
-    power's color), the starting armies (circles) and fleets (squares), and a legend.
+    center (fill = owner at the start, white with a dot = neutral; when build sites differ from the starting centers,
+    one ring per power that may build there, in that power's color), the starting armies (circles) and fleets (squares), and a legend.
     A preview for players; the upload uses the plain art, since the site draws units and centers itself."""
     img = art.convert("RGB")
     arr = np.array(img).astype(np.float32)
@@ -838,6 +838,9 @@ def draw_start(art: Image.Image, labels, idx, geometry, sc) -> Image.Image:
             builders.setdefault(h, []).append(p)
     for h, bs in builders.items():
         bs.sort(key=lambda p: owner.get(h) is not p)
+    rings = any(set(p.get("builds", p["homes"])) != set(p["homes"]) for p in sc["powers"])
+    if not rings:  # homes are the starting centers: the fill says it all
+        builders = {}
 
     def ink(col):  # readable letter color on a power's fill
         r, g, b = hexrgb(col)
@@ -876,7 +879,7 @@ def draw_start(art: Image.Image, labels, idx, geometry, sc) -> Image.Image:
     # legend, bottom left: narrow enough to stay in the Sunset Sea, clear of the Arbor and the Shield Islands
     n_sc = len(set(owner) | set(sc["neutrals"]))
     lh, w, x0 = 24, 236, 14
-    hgt = (len(sc["powers"]) + 6) * lh + 28
+    hgt = (len(sc["powers"]) + (6 if rings else 4)) * lh + 28
     y0 = H - 50 - hgt
     fs = font(13)
     d.rounded_rectangle([x0, y0, x0 + w, y0 + hgt], radius=8, fill="#f4efe3", outline="#3e3528", width=2)
@@ -894,12 +897,13 @@ def draw_start(art: Image.Image, labels, idx, geometry, sc) -> Image.Image:
     yy = y0 + 12 + (len(sc["powers"]) + 2) * lh + 10
     cx = x0 + 23
     grey = "#8a7a60"
-    center(cx, yy, 6, grey, [grey], False)
-    d.text((x0 + 42, yy), "ring: a home (build site)", fill="#2b241a", font=fs, anchor="lm")
-    yy += lh + 4
-    center(cx, yy, 6, grey, [], False)
-    d.text((x0 + 42, yy), "fill: owner at the start", fill="#2b241a", font=fs, anchor="lm")
-    yy += lh + 4
+    if rings:
+        center(cx, yy, 6, grey, [grey], False)
+        d.text((x0 + 42, yy), "ring: a home (build site)", fill="#2b241a", font=fs, anchor="lm")
+        yy += lh + 4
+        center(cx, yy, 6, grey, [], False)
+        d.text((x0 + 42, yy), "fill: owner at the start", fill="#2b241a", font=fs, anchor="lm")
+        yy += lh + 4
     center(cx, yy, 6, "#ffffff", [], True)
     d.text((x0 + 42, yy), f"{len(sc['neutrals'])} neutral centers", fill="#2b241a", font=fs, anchor="lm")
     d.text((x0 + 42, yy + lh), f"{n_sc} centers, {n_sc // 2 + 1} to win", fill="#2b241a", font=fs, anchor="lm")

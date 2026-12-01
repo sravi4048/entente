@@ -398,6 +398,7 @@ def _moves(g, game, pn, locs, po, scs, rnd, fall, friends=frozenset(), smart=Tru
     targets = scs - mine - {c for q in friends for c in game.get_centers(q)}
     enemy = {u.split()[-1] for q, p in game.powers.items() if q != pn and q not in friends for u in p.units}
     units = {u.split()[-1]: u for u in game.get_units(pn) if not u.startswith("*")}
+    units.update({l[:3]: u for l, u in list(units.items()) if "/" in l})  # split coasts: orderable locs are provinces
     plan, taken, text = {}, set(), {}
     order = list(locs)
     rnd.shuffle(order)

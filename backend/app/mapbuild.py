@@ -645,6 +645,11 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
         "provinces": geo_provs, "coasts": coasts_geo, "decor": decor, "labels": labels_geo,
         "powers": [{"name": pw["name"], "adjective": pw["adjective"], "color": pw["color"]} for pw in spec["powers"]],
     }
+    # Build sites differ from the starting centers (and builds aren't anywhere): send the homes so the board can
+    # ring each home center in its builders' colors. Otherwise the center fill already says it.
+    if not spec["build_anywhere"] and any(set(pw.get("centers", pw["homes"])) != set(pw["homes"]) for pw in spec["powers"]):
+        for g_pw, pw in zip(res.geometry["powers"], spec["powers"]):
+            g_pw["homes"] = list(pw["homes"])
     res.stats = {
         "provinces": len(provs), "land": sum(p["type"] == "land" for p in provs),
         "coast": sum(p["type"] == "coast" for p in provs), "sea": len(seas), "supply_centers": len(scs),

@@ -78,6 +78,14 @@ def test_build_sites_differ_from_starting_centers(built):
     assert "HAL" in g.map.scs and "HAL" not in sum((g.get_centers(p) for p in g.powers), [])
 
 
+def test_home_rings_only_when_build_sites_differ(built):
+    """The board rings home centers only where build sites differ from the starting centers (adwd)."""
+    adwd = {p["name"]: p for p in built["adwd-9p"][1].geometry["powers"]}
+    assert "HAL" in adwd["EURON"]["homes"] and "KIN" in adwd["GRIFF"]["homes"]
+    for key in ("298-7p", "298-8p", "298-9p"):
+        assert all("homes" not in p for p in built[key][1].geometry["powers"])
+
+
 def test_river_fleets_can_sail(built):
     """Inland river provinces are coasts the engine lets fleets move through."""
     from diplomacy import Game
