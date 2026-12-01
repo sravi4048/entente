@@ -4,9 +4,9 @@
 name: Westeros (300 AC · A Dance with Dragons)
 description: Westeros in 300 AC. Stannis holds the Wall and Dragonstone, the Boltons the North, Euron the Iron Islands and
   Deepwood Motte, Young Griff has landed in the Stormlands and the Brotherhood Without Banners haunts the Riverlands. 9 players,
-  45 centers, 23 to win.
+  46 centers, 24 to win.
 start_year: 300
-victory: 23
+victory: 24
 build_anywhere: false
 color_tolerance: 8
 powers:
@@ -35,7 +35,6 @@ powers:
   - DRE
   - MOA
   - WHI
-  - DEE
   - BRW
   centers:
   - WIN
@@ -124,7 +123,6 @@ powers:
   units:
   - A HIG
   - A BIT
-  - F OLD
   - F ARB
 - name: GRIFF
   adjective: Griff
@@ -362,6 +360,7 @@ provinces:
   name: Tumbleton
   type: land
   color: '#758eb3'
+  sc: true
 - code: BIT
   name: Bitterbridge
   type: land
@@ -420,6 +419,7 @@ provinces:
   name: Summerhall
   type: land
   color: '#561ebe'
+  sc: true
 - code: STH
   name: Stonehelm
   type: land
@@ -432,7 +432,6 @@ provinces:
   name: Nightsong
   type: land
   color: '#f9c0a6'
-  sc: true
 - code: STA
   name: Starfall
   type: land
