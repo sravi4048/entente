@@ -106,8 +106,11 @@ def test_balance_guardrails(built, key, monkeypatch):
     assert wb.valid(sc), "each power: 3-5 homes, homes±1 units"
     rows = wb.metrics(sc)["rows"]
     mean_vor = sum(r["vor"] for r in rows.values()) / len(rows)
+    powers = {p["name"]: p for p in sc["powers"]}
     for name, r in rows.items():
-        assert r["y1"] > 0, f"{name} can't reach any neutral center in the first year"
+        # a power that starts with more centers than units already has a year-1 build without taking a neutral
+        spare = len(powers[name]["homes"]) > len(powers[name]["units"])
+        assert r["y1"] > 0 or spare, f"{name} can't reach any neutral center in the first year"
         assert r["nb"] >= 2, f"{name} has fewer than two neighbours"
         # loose: nearest-home territory is a weak proxy (adwd Brotherhood tops it but sims mid-table)
         assert abs(r["vor"] - mean_vor) <= 0.55 * mean_vor, f"{name} territory {r['vor']:.1f} vs mean {mean_vor:.1f}"

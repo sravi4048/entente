@@ -37,7 +37,7 @@ from app import mapbuild  # noqa: E402
 sys.path.insert(0, os.path.dirname(__file__))
 from westeros_scenarios import SCENARIOS  # noqa: E402
 
-GEOM_VERSION = 2  # bump when geometry code (not just the tables below) changes
+GEOM_VERSION = 3  # bump when geometry code (not just the tables below) changes
 CACHE_DIR = os.path.join(os.path.dirname(__file__), ".westeros_cache")
 EXAMPLES = os.path.join(os.path.dirname(__file__), "..", "app", "examples", "westeros")
 
@@ -182,7 +182,7 @@ MOUNTAIN_SEAMS = [("MAI", "RDF")]  # the range runs down to the Bay of Crabs: th
 # Passes as (lon, lat) polylines and their width in pixels.
 PASSES = {
     "BLG": ([(16.9, 11.0), (18.2, 11.4), (19.4, 11.7), (19.9, 12.0)], 30),
-    "PRI": ([(13.5, -3.6), (13.9, -4.9), (14.25, -6.4)], 30),
+    "PRI": ([(12.95, -3.5), (13.9, -4.9), (14.25, -6.4)], 30),
     "BON": ([(18.7, -3.3), (17.9, -4.4), (17.2, -5.9), (16.9, -6.6)], 30),
 }
 
@@ -419,7 +419,18 @@ def build_labels():
         mtn |= poly_mask(ring_px(ring))
     vale = (reg == rid["vale"]) & land
     passes = {c: line_mask([px(*p) for p in pts], w) & land for c, (pts, w) in PASSES.items()}
-    moo = mtn & vale & (xx < px(19.45, 0)[0])
+    moo_full = mtn & vale & (xx < px(19.45, 0)[0])
+    # Taper the northern end and roughen the eastern edge, so the range doesn't read as a rectangle.
+    yy = np.arange(H)[:, None]
+    ytop = np.nonzero(moo_full.any(1))[0].min()
+    taper = (1 - np.clip((yy - ytop) / 190.0, 0, 1)) ** 1.6 * 80
+    wobble = 8 * np.sin(yy / 23.0) + 5 * np.sin(yy / 8.7 + 1.3) + 3 * np.sin(yy / 4.1 + 0.4)
+    ridge = 14 + 9 * np.sin(xx / 15.0 + 0.7) + 4 * np.sin(xx / 6.3)  # ragged northern tip instead of a flat edge
+    moo = mtn & vale & (xx < px(19.45, 0)[0] - taper + wobble) & (yy > ytop + ridge)
+    # keep the Vale sealed overland: always keep a strip along its land border with the Riverlands
+    outside = (land & ~vale & ~beyond).astype(np.uint8)
+    near = cv2.dilate(outside, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (41, 41))) > 0
+    moo |= moo_full & near
     blg = passes["BLG"] & vale & (xx < px(19.6, 0)[0])
     moo &= ~passes["BLG"]
 

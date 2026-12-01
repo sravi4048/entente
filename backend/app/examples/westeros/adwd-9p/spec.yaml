@@ -23,6 +23,7 @@ powers:
   - CBL
   - EWS
   - DRA
+  - STW
   units:
   - F EWS
   - F DRA

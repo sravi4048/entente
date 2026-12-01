@@ -166,7 +166,7 @@ adwd-9p:
   - name: STANNIS
     adjective: Stannis
     color: '#e6b830'
-    homes: [CBL, EWS, DRA]
+    homes: [CBL, EWS, DRA, STW]
     units: [F EWS, F DRA, A STW]
     builds: [CBL, EWS, DRA, STW, STO]
   - name: BOLTON
@@ -214,10 +214,10 @@ adwd-9p:
     color: '#e07b39'
     homes: [SUN, YRO, STA]
     units: [F SUN, A YRO, A STA]
-  neutrals: [STW, TWI, BRW, SEG, MAI, FAI, DUS, BRO, SUM, GOD, STE, HHM, HAL, WAY, RIV, TUM]
+  neutrals: [TWI, BRW, SEG, MAI, FAI, DUS, BRO, SUM, GOD, STE, HHM, HAL, WAY, RIV, TUM]
   adj_add:
   - [STH, YRO, both]
   adj_remove: []
-  keep_neutral: [STW]
-  keep_home: {DEE: EURON, DRA: STANNIS}
+  keep_neutral: []
+  keep_home: {DEE: EURON, DRA: STANNIS, STW: STANNIS}
   rivers: []
