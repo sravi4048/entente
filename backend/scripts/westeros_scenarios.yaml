@@ -217,3 +217,16 @@ adwd-9p:
   keep_neutral: []
   keep_home: {DEE: EURON, DRA: STANNIS, STW: STANNIS}
   rivers: []
+  coasts:
+    GOD:
+      NC: [SOD, YRO, GHO]
+      SC: [ESU, SUN, VAI]
+    MIS:
+      WC: [SOD, STH]
+      EC: [SHB, CWR, STO]
+    DUS:
+      NC: [BOC, MAI, CRK]
+      SC: [BLA, KIN, CRK]
+    TWI:
+      WC: [IRB, SEG, NEC]
+      EC: [BTE, NEC]

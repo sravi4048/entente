@@ -553,6 +553,16 @@ def spec_power(p):
     return out
 
 
+def split_rule(scen) -> str:
+    cs = list(scen.get("coasts", {}))
+    if not cs:
+        return ""
+    names = [province_name(c) for c in cs]
+    listed = ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]
+    return (f" {listed} have two coasts, like Spain: a fleet there is on one coast and can't sail straight "
+            "through from one side to the other.")
+
+
 def make_spec(codes, colors, scen):
     homes = {h for p in scen["powers"] for h in p["homes"] + p.get("builds", [])}
     scs = homes | set(scen["neutrals"])
@@ -566,6 +576,8 @@ def make_spec(codes, colors, scen):
             p["sc"] = True
         if impassable(c):
             p["impassable"] = True
+        if c in scen.get("coasts", {}):  # the spec lists seas only; land links per coast follow from shared seas
+            p["coasts"] = [{"name": n, "seas": [x for x in xs if x in SEAS]} for n, xs in scen["coasts"][c].items()]
         provs.append(p)
     n_sc = len(scs)
     n_pw = len(scen["powers"])
@@ -582,7 +594,7 @@ def make_spec(codes, colors, scen):
                       "remove": [list(x) for x in scen.get("adj_remove", [])]},
         "rules": ("Standard Diplomacy rules. Impassable: Beyond the Wall, Skagos, the Mountains of the Moon and the Red "
                   "Mountains. The Vale is entered overland only through the Bloody Gate, the North only through "
-                  "Moat Cailin, and Dorne only through the Prince's Pass and the Boneway.\n\n"
+                  "Moat Cailin, and Dorne only through the Prince's Pass and the Boneway." + split_rule(scen) + "\n\n"
                   "Map geography derived from the GOT-Inspired-Map GIS data compiled by cadaei, theMountainGoat and Tear "
                   "(github.com/mapbox/GOT-Inspired-Map), based on the books by George R. R. Martin. Licensed CC BY-NC-SA "
                   "3.0 (creativecommons.org/licenses/by-nc-sa/3.0/); province borders and game data added."),

@@ -121,12 +121,40 @@ class Graph:
             if self.types[gone] == "COAST":
                 self.types[keep] = "COAST"
             del self.types[gone]
+        for c in sc.get("drop", []):  # trial: delete a province outright (graph only)
+            for pair in [p for p in rel if c in p]:
+                del rel[pair]
+            del self.types[c]
+        self.names = {}
+        for c, (name, t) in sc.get("new", {}).items():  # trial: brand-new province (graph only), links via adj_add
+            self.types[c] = t
+            self.names[c] = name
         for a, bb in sc.get("adj_remove", []):
             rel.pop(frozenset((a, bb)), None)
         for a, bb, kind in sc.get("adj_add", []):
             if "WATER" in (self.types[a], self.types[bb]):
                 kind = "fleet"
             rel[frozenset((a, bb))] = kind
+        # trial: make an impassable province playable (graph only), e.g.
+        # {"BEY": {"land": ["STW", "EWS"], "coasts": {"WC": ["BOI", "STW"], "EC": ["BOS", "EWS"]}}}
+        self.split = {}
+        for c, o in sc.get("open", {}).items():
+            self.types[c] = "COAST" if o.get("coasts") else "LAND"
+            for x in o.get("land", []):
+                rel[frozenset((c, x))] = "army"
+            for xs in o.get("coasts", {}).values():
+                for x in xs:
+                    k = frozenset((c, x))
+                    rel[k] = "both" if rel.get(k) in ("army", "both") else "fleet"
+            if o.get("coasts"):
+                self.split[c] = o["coasts"]
+        # split coasts: the scenario's `coasts`, plus trial `split` (graph only), e.g. {"TWI": {"WC": ["IRB", "SEG"], ...}}
+        for c, coasts in {**sc.get("coasts", {}), **sc.get("split", {})}.items():
+            fl = {x for pair, k in rel.items() if c in pair and k in ("fleet", "both") for x in pair - {c}}
+            listed = {x for xs in coasts.values() for x in xs}
+            if fl != listed:
+                raise ValueError(f"{c} coasts must list its fleet neighbours {sorted(fl)}, got {sorted(listed)}")
+            self.split[c] = coasts
         for a, bb in mw.river_legs(sc):
             for c in (a, bb):
                 if self.types[c] == "LAND":
@@ -147,6 +175,10 @@ class Graph:
         # an army that may also cross water (a convoy): army links plus every link touching the sea
         self.amph = {c: self.army[c] | {x for x in self.fleet[c] if "WATER" in (self.types[c], self.types[x])}
                      for c in self.types}
+        for c in self.split:  # bots name coast locations ("BEY/EC") as move targets: alias them to the province
+            for cn in self.split[c]:
+                for d in (self.army, self.fleet, self.any, self.amph):
+                    d[f"{c}/{cn}"] = d[c]
         self._d = {}
 
     def dist(self, kind: str, src) -> dict:
@@ -260,8 +292,24 @@ def map_text(sc: dict, g: Graph) -> str:
     rows = {c: [] for c in g.types}
     for pair, kind in g.rel.items():
         a, b = tuple(pair)
+        if a in g.split or b in g.split:
+            continue
         rows[a].append(entry(a, b, kind))
         rows[b].append(entry(b, a, kind))
+    coast_rows = {}
+    for c, coasts in g.split.items():  # split coasts: armies use the base row, fleets the coast rows
+        for pair, kind in g.rel.items():
+            if c in pair and kind in ("army", "both"):
+                x = next(iter(pair - {c}))
+                rows[c].append(x.lower())
+                rows[x].append(c.lower())
+        for cn, xs in coasts.items():
+            loc = f"{c}/{cn}"
+            coast_rows[loc] = [x.upper() for x in xs]
+            for x in xs:
+                rows[x].append(loc)
+                if g.types[x] == "WATER":
+                    rows[c].append(x.upper())  # convoy routes start from the base province
     scs = {h for p in sc["powers"] for h in p["homes"]} | set(sc["neutrals"])
     lines = [f"VICTORY {len(scs) // 2 + 1}", "", f"BEGIN SPRING {sc['year']} MOVEMENT", ""]
     for p in sc["powers"]:
@@ -271,8 +319,14 @@ def map_text(sc: dict, g: Graph) -> str:
             lines.append(f"CENTERS {' '.join(p['homes'])}")
         lines += p["units"] + [""]
     lines += [f"UNOWNED {' '.join(sc['neutrals'])}", ""]
-    lines += [f"{mw.province_name(c)} = {c.lower()}" for c in g.types] + [""]
-    lines += [f"{g.types[c]:<6} {c} ABUTS {' '.join(sorted(rows[c]))}" for c in g.types]
+    for c in g.types:
+        nm = g.names.get(c) or mw.province_name(c)
+        lines.append(f"{nm} = {c.lower()}")
+        lines += [f"{nm} ({cn}) = {c.lower()}/{cn.lower()}" for cn in g.split.get(c, {})]
+    lines.append("")
+    for c in g.types:
+        lines.append(f"{g.types[c]:<6} {c.lower() if c in g.split else c} ABUTS {' '.join(sorted(set(rows[c])))}")
+        lines += [f"COAST  {loc} ABUTS {' '.join(sorted(r))}" for loc, r in coast_rows.items() if loc.startswith(c + "/")]
     return "\n".join(lines) + "\n"
 
 
@@ -368,7 +422,7 @@ def _pair_up(names, rnd):
 
 def _near(g, kind, x, targets):
     """Moves from x to the nearest target for this unit kind (50 if none is reachable)."""
-    dd = g.dist(kind, x)
+    dd = g.dist(kind, x.split("/")[0])
     return min((dd[t] for t in targets if t in dd), default=50)
 
 
@@ -396,9 +450,9 @@ def _moves(g, game, pn, locs, po, scs, rnd, fall, friends=frozenset(), smart=Tru
     is clearly shorter, and fleets ferry armies that are stuck. Allies' centers and units are left alone."""
     mine = set(game.get_centers(pn))
     targets = scs - mine - {c for q in friends for c in game.get_centers(q)}
-    enemy = {u.split()[-1] for q, p in game.powers.items() if q != pn and q not in friends for u in p.units}
+    enemy = {u.split()[-1][:3] for q, p in game.powers.items() if q != pn and q not in friends for u in p.units}
     units = {u.split()[-1]: u for u in game.get_units(pn) if not u.startswith("*")}
-    units.update({l[:3]: u for l, u in list(units.items()) if "/" in l})  # split coasts: orderable locs are provinces
+    units = {l.split("/")[0]: u for l, u in units.items()}  # split coasts: orderable locs are provinces
     plan, taken, text = {}, set(), {}
     order = list(locs)
     rnd.shuffle(order)
@@ -527,7 +581,7 @@ def _moves(g, game, pn, locs, po, scs, rnd, fall, friends=frozenset(), smart=Tru
 def _retreat(g, game, pn, locs, po, scs, rnd):
     """Retreat toward an empty center of ours or the nearest target; never two units to one place."""
     mine = set(game.get_centers(pn))
-    held = {u.split()[-1] for p in game.powers.values() for u in p.units if not u.startswith("*")}
+    held = {u.split()[-1][:3] for p in game.powers.values() for u in p.units if not u.startswith("*")}
     targets = scs - mine
     orders, taken = [], set()
     for l in locs:
@@ -556,7 +610,7 @@ def _adjust(g, game, pn, locs, po, scs, rnd, smart=True):
     diff = len(p.centers) - len(p.units)
     orders = []
     targets = scs - set(p.centers)
-    enemy = {u.split()[-1] for q, pp in game.powers.items() if q != pn for u in pp.units}
+    enemy = {u.split()[-1][:3] for q, pp in game.powers.items() if q != pn for u in pp.units}
     if diff > 0:
         free = [l for l in locs if any(o.endswith(" B") for o in po.get(l, []))]
         rnd.shuffle(free)

@@ -10,6 +10,8 @@ Each scenario:
     neutrals                       neutral supply centers
     adj_add / adj_remove           [[A, B, kind]] / [[A, B]] in the upload spec's format
     rivers                         (optional) navigable river routes (make_westeros_map.RIVERS)
+    coasts                         (optional) {PROV: {NC: [fleet neighbours]}}: split coasts, so a fleet can't sail
+                                   through a narrow province from one sea to the other
     keep_neutral                   (optional) centers the balance search must leave neutral
     keep_home                      (optional) {center: POWER} homes the balance search must not move
 """

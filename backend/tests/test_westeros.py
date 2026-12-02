@@ -40,7 +40,14 @@ def graph_from(res):
         p = line.split()
         if len(p) > 2 and p[2] == "ABUTS":
             types[p[1].upper()] = p[0]
-    return {"adjacency": res.adjacency, "types": types}
+    # the harness applies the scenario's split coasts itself: fold "GOD/NC" links back into GOD
+    rel = {}
+    for e in res.adjacency:
+        a, b = e["a"].split("/")[0], e["b"].split("/")[0]
+        k = frozenset((a, b))
+        rel[k] = e["type"] if rel.get(k, e["type"]) == e["type"] else "both"
+    return {"adjacency": [{"a": a, "b": b, "type": t} for (a, b), t in ((tuple(sorted(k)), t) for k, t in rel.items())],
+            "types": {c: t for c, t in types.items() if "/" not in c}}
 
 
 @pytest.mark.parametrize("key", KEYS)

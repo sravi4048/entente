@@ -237,6 +237,13 @@ provinces:
   type: land
   color: '#a7d49e'
   sc: true
+  coasts:
+  - name: WC
+    seas:
+    - IRB
+  - name: EC
+    seas:
+    - BTE
 - code: SEG
   name: Seagard
   type: land
@@ -341,6 +348,13 @@ provinces:
   type: land
   color: '#7e561f'
   sc: true
+  coasts:
+  - name: NC
+    seas:
+    - BOC
+  - name: SC
+    seas:
+    - BLA
 - code: ROS
   name: Rosby
   type: land
@@ -429,6 +443,13 @@ provinces:
   name: Mistwood
   type: land
   color: '#c9b2f9'
+  coasts:
+  - name: WC
+    seas:
+    - SOD
+  - name: EC
+    seas:
+    - SHB
 - code: NIG
   name: Nightsong
   type: land
@@ -464,6 +485,13 @@ provinces:
   type: land
   color: '#e52e9a'
   sc: true
+  coasts:
+  - name: NC
+    seas:
+    - SOD
+  - name: SC
+    seas:
+    - ESU
 - code: GHO
   name: Ghost Hill
   type: land
@@ -645,7 +673,8 @@ adjacency:
   remove: []
 rules: 'Standard Diplomacy rules. Impassable: Beyond the Wall, Skagos, the Mountains of the Moon and the Red Mountains. The
   Vale is entered overland only through the Bloody Gate, the North only through Moat Cailin, and Dorne only through the Prince''s
-  Pass and the Boneway.
+  Pass and the Boneway. Godsgrace, Mistwood, Duskendale and The Twins have two coasts, like Spain: a fleet there is on one
+  coast and can''t sail straight through from one side to the other.
 
 
   Map geography derived from the GOT-Inspired-Map GIS data compiled by cadaei, theMountainGoat and Tear (github.com/mapbox/GOT-Inspired-Map),
