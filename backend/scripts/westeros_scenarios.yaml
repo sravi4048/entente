@@ -43,8 +43,7 @@
     homes: [SUN, YRO, STA]
     units: [F SUN, A YRO, A STA]
   neutrals: [DRE, ORK, RIV, MAI, ARB, TAR, STE, FMK, FAI, HRN, KIN, GOD, BEA, FLI, GOG, WAY]
-  adj_add:
-  - [CRG, PYK, both]
+  adj_add: []
   adj_remove: []
 298-8p:
   title: WESTEROS
@@ -96,7 +95,6 @@
   neutrals: [DRE, ORK, STE, NEC, FAI, KIN, NIG, GOD, DUS, BLG, STY, GOG, WAY, CRG, BEA, FLI]
   adj_add:
   - [ORK, WYK, both]
-  - [MAI, RDF, both]
   adj_remove: []
   rivers: [trident]
 298-9p:
@@ -154,7 +152,6 @@
   neutrals: [DRE, ORK, MAI, STE, NEC, FAI, NIG, GOD, TWI, HHM, CRG, CRK, FIN, DDN]
   adj_add:
   - [ORK, WYK, both]
-  - [EYR, TWI, army]
   adj_remove: []
 adwd-9p:
   title: WESTEROS
@@ -215,8 +212,7 @@ adwd-9p:
     homes: [SUN, YRO, STA]
     units: [F SUN, A YRO, A STA]
   neutrals: [TWI, BRW, SEG, MAI, FAI, DUS, BRO, SUM, GOD, STE, HHM, HAL, WAY, RIV, TUM]
-  adj_add:
-  - [STH, YRO, both]
+  adj_add: []
   adj_remove: []
   keep_neutral: []
   keep_home: {DEE: EURON, DRA: STANNIS, STW: STANNIS}

@@ -120,7 +120,7 @@ LAND = {
     "GRV": ("Grassy Vale", at("Grassy Vale"), 0),
     "OOK": ("Old Oak", at("Old Oak", 0.4, 0.0), 0),
     "HIG": ("Highgarden", at("Highgarden"), 0),
-    "ASF": ("Ashford", at("Ashford"), 0),
+    "ASF": ("Ashford", at("Ashford", 0.15, 0.4), 0),  # lets Horn Hill reach Nightsong
     "BWK": ("Brightwater", at("Brightwater Keep", 0.0, 0.2), 0),
     "HOR": ("Horn Hill", at("Horn Hill", 0.4, 0.3), 0),
     "OLD": ("Oldtown", at("Oldtown", 0.4, 0.0), 0),
@@ -139,8 +139,8 @@ LAND = {
     "KGV": ("Kingsgrave", at("Skyreach", 0.2, 0.0), 0),
     "YRO": ("Yronwood", at("Yronwood", 0.0, -0.3), 0),
     "HEL": ("Hellholt", at("Hellholt", -0.3, -0.2), 0),
-    "VAI": ("Vaith", at("Vaith", -0.4, -0.1), 0),
-    "GOD": ("Godsgrace", at("Godsgrace", 0.0, 0.5), 0),
+    "VAI": ("Vaith", at("Vaith", -0.1, -0.7), 0),  # off the coast: Yronwood and Godsgrace share a border
+    "GOD": ("Godsgrace", at("Godsgrace", 0.0, 0.2), 0),
     "GHO": ("Ghost Hill", at("Ghost Hill", -0.4, 0.3), 0),
     "SUN": ("Sunspear", at("Sunspear", 0.2, -0.3), 0),
 }
@@ -170,19 +170,21 @@ LABEL_AT = {
     "ROC": (4.65, 5.68, 12),   # just offshore of the headland, which the markers fill
     "GOL": (12.02, 6.3, 11),   # south-east of the unit, clear of the center marker
     "WAY": (13.08, 7.15, 10),  # below the unit in the narrow border province (two lines)
+    "LLT": (1.05, -1.0, 12),   # edge strips: the automatic spot lands in a corner
+    "ESS": (28.05, 12.0, 10),
 }
-LABEL_LINES = {"WAY": ["Wayfarer's", "Rest"]}
+LABEL_LINES = {"WAY": ["Wayfarer's", "Rest"], "LLT": ["LAST", "LIGHT"], "ESS": ["COAST", "OF", "ESSOS"]}
 BEYOND = ("BEY", "Beyond the Wall")
 FIXED_NAMES = {"MOO": "Mountains of the Moon", "BLG": "The Bloody Gate", "RMO": "Red Mountains",
                "PRI": "Prince's Pass", "BON": "The Boneway"}
 FIXED_REGION = {"MOO": "vale", "BLG": "vale", "RMO": "dorne", "PRI": "dorne", "BON": "dorne"}
 IMPASSABLE_FIXED = {"MOO", "RMO"}
 # Pairs of provinces whose shared border becomes part of the Mountains of the Moon.
-MOUNTAIN_SEAMS = [("MAI", "RDF")]  # the range runs down to the Bay of Crabs: the Vale stays closed overland
+MOUNTAIN_SEAMS = []  # none: Maidenpool and Redfort meet below the southern end of the range
 # Passes as (lon, lat) polylines and their width in pixels.
 PASSES = {
     "BLG": ([(16.9, 11.0), (18.2, 11.4), (19.4, 11.7), (19.9, 12.0)], 30),
-    "PRI": ([(12.95, -3.5), (13.9, -4.9), (14.25, -6.4)], 30),
+    "PRI": ([(13.5, -3.6), (13.9, -4.9), (14.25, -6.4)], 30),
     "BON": ([(18.7, -3.3), (17.9, -4.4), (17.2, -5.9), (16.9, -6.6)], 30),
 }
 
@@ -192,18 +194,25 @@ SEAS = {  # code -> (name, [(lon, lat, weight), ...])
     "BLZ": ("Blazewater Bay", [(8.0, 20.0, 10)]),
     "IRB": ("Ironman's Bay", [(11.0, 12.6, 0), (11.5, 15.5, 0)]),
     "GSO": ("Golden Sound", [(5.0, 7.5, 0)]),
-    "SSS": ("South Sunset Sea", [(1.5, 3.0, 0), (3.0, -3.0, 0), (5.4, 4.6, 0)]),  # includes the waters off Lannisport
+    "SSS": ("South Sunset Sea", [(3.0, 1.5, 0), (3.0, -3.0, 0), (5.4, 4.6, 0)]),  # includes the waters off Lannisport
+    # open ocean along the west edge, outside the Sunset seas
+    "LLT": ("Last Light", [(0.0, y, 0) for y in (13.0, 10.5, 8.0, 5.5, 3.0, 0.5, -2.0, -4.5, -7.0, -9.5)]),
     "RED": ("Redwyne Straits", [(6.0, -8.6, 0)]),
-    "WSU": ("West Summer Sea", [(9.0, -11.7, 0), (15.0, -11.7, 0)]),
-    "ESU": ("East Summer Sea", [(21.0, -11.7, 0), (27.5, -9.5, 0), (27.8, -6.6, 0)]),
+    "WSU": ("West Summer Sea", [(4.0, -12.0, 0), (9.0, -11.7, 0), (15.0, -11.7, 0)]),  # reaches west to Last Light
+    "ESU": ("East Summer Sea", [(21.0, -11.7, 0), (25.8, -10.0, 0), (26.2, -6.5, 0), (26.7, -3.4, 0),
+                                (29.0, -6.0, 0), (29.0, -9.0, 0)]),  # wraps east of the Stepstones
     "SOD": ("Sea of Dorne", [(20.5, -6.0, 10), (23.5, -6.0, 0)]),
-    "SHB": ("Shipbreaker Bay", [(24.5, -1.0, 0), (27.8, -2.5, 0)]),
-    "STT": ("Straits of Tarth", [(26.0, 2.6, 0)]),
-    "GLT": ("The Gullet", [(25.2, 6.6, 0)]),
+    "SHB": ("Shipbreaker Bay", [(24.6, -1.0, 0), (25.3, -3.9, 0)]),
+    "STT": ("Straits of Tarth", [(26.0, 2.6, 0), (25.8, -0.8, 0)]),
+    "GLT": ("The Gullet", [(25.2, 6.6, 0), (25.9, 8.6, 0)]),
     "BLA": ("Blackwater Bay", [(22.0, 5.2, 10)]),
     "BOC": ("Bay of Crabs", [(22.5, 9.9, 10)]),
-    "NAR": ("Narrow Sea", [(27.8, 9.5, 0), (27.8, 14.5, 0)]),
-    "BTE": ("The Bite", [(19.0, 18.5, 0), (22.5, 18.8, 0)]),
+    "NAR": ("Narrow Sea", [(27.0, 11.5, 0), (27.0, 15.5, 0), (27.2, 18.5, 0)]),
+    # a strip along the east edge, Shivering Sea down to the East Summer Sea; ESU/STT keep it off Shipbreaker Bay
+    # and the Stepstones
+    "ESS": ("Coast of Essos", [(29.4, y, 0) for y in (20.0, 18.0, 15.5, 13.0, 10.5, 8.0, 5.5, 3.0, 0.5)]
+            + [(29.2, -2.0, 0)]),
+    "BTE": ("The Bite", [(19.0, 18.5, 0), (22.5, 18.8, 0), (25.4, 16.5, 0)]),
     "SHI": ("Shivering Sea", [(27.5, 24.0, 0), (27.5, 29.0, 0)]),
     "BOS": ("Bay of Seals", [(23.5, 34.0, 0)]),
 }
@@ -706,6 +715,11 @@ def draw_art(labels, codes, idx, land, region_of_code, geometry, sc=None) -> Ima
         pa, pb = crossing(labels, idx[a_], idx[b_])
         if pa is None:
             continue
+        gap = float(np.hypot(pb[0] - pa[0], pb[1] - pa[1]))
+        if gap < 40:  # a few-pixel gap would vanish under the coast lines: stretch the marker to stay visible
+            ux, uy = (pb[0] - pa[0]) / gap, (pb[1] - pa[1]) / gap
+            mx, my = (pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2
+            pa, pb = (mx - ux * 20, my - uy * 20), (mx + ux * 20, my + uy * 20)
         n = max(2, int(np.hypot(pb[0] - pa[0], pb[1] - pa[1]) // 7))
         for i in range(0, n, 2):
             t0, t1 = i / n, min(1.0, (i + 1) / n)

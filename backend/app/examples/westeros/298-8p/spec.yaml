@@ -531,65 +531,70 @@ provinces:
   name: South Sunset Sea
   type: sea
   color: '#4f8c33'
+- code: LLT
+  name: Last Light
+  type: sea
+  color: '#9bbd94'
 - code: RED
   name: Redwyne Straits
   type: sea
-  color: '#9bbd94'
+  color: '#7c4075'
 - code: WSU
   name: West Summer Sea
   type: sea
-  color: '#7c4075'
+  color: '#dda09b'
 - code: ESU
   name: East Summer Sea
   type: sea
-  color: '#dda09b'
+  color: '#6278e6'
 - code: SOD
   name: Sea of Dorne
   type: sea
-  color: '#6278e6'
+  color: '#523cbb'
 - code: SHB
   name: Shipbreaker Bay
   type: sea
-  color: '#523cbb'
+  color: '#ee8d25'
 - code: STT
   name: Straits of Tarth
   type: sea
-  color: '#ee8d25'
+  color: '#ade6f2'
 - code: GLT
   name: The Gullet
   type: sea
-  color: '#ade6f2'
+  color: '#5630a2'
 - code: BLA
   name: Blackwater Bay
   type: sea
-  color: '#5630a2'
+  color: '#e07028'
 - code: BOC
   name: Bay of Crabs
   type: sea
-  color: '#e07028'
+  color: '#cc3424'
 - code: NAR
   name: Narrow Sea
   type: sea
-  color: '#cc3424'
+  color: '#f4906a'
+- code: ESS
+  name: Coast of Essos
+  type: sea
+  color: '#a643a5'
 - code: BTE
   name: The Bite
   type: sea
-  color: '#f4906a'
+  color: '#a542d3'
 - code: SHI
   name: Shivering Sea
   type: sea
-  color: '#a643a5'
+  color: '#4079f8'
 - code: BOS
   name: Bay of Seals
   type: sea
-  color: '#a542d3'
+  color: '#56cec8'
 adjacency:
   add:
   - - ORK
     - WYK
-    - both
-  - - MAI
-    - RDF
     - both
   - - MAI
     - HRN
