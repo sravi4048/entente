@@ -444,11 +444,12 @@ provinces:
   type: land
   color: '#c9b2f9'
   coasts:
-  - name: WC
+  - name: NC
+    seas:
+    - SHB
+  - name: SC
     seas:
     - SOD
-  - name: EC
-    seas:
     - SHB
 - code: NIG
   name: Nightsong
@@ -670,7 +671,9 @@ provinces:
   color: '#56cec8'
 adjacency:
   add: []
-  remove: []
+  remove:
+  - - MIS/SC
+    - STO
 rules: 'Standard Diplomacy rules. Impassable: Beyond the Wall, Skagos, the Mountains of the Moon and the Red Mountains. The
   Vale is entered overland only through the Bloody Gate, the North only through Moat Cailin, and Dorne only through the Prince''s
   Pass and the Boneway. Godsgrace, Mistwood, Duskendale and The Twins have two coasts, like Spain: a fleet there is on one

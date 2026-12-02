@@ -563,6 +563,25 @@ def split_rule(scen) -> str:
             "through from one side to the other.")
 
 
+def coast_removals(scen) -> list:
+    """Coast-to-coast fleet links follow from shared seas, so a sea that washes two coasts of a split province would
+    link a neighbour to both. Drop the links the scenario's coast lists leave out, e.g. [MIS/SC, STO]."""
+    out = []
+    if not scen.get("coasts"):
+        return out
+    fleet = {}
+    for e in base_graph()["adjacency"]:
+        if e["type"] in ("fleet", "both"):
+            fleet.setdefault(e["a"], set()).add(e["b"])
+            fleet.setdefault(e["b"], set()).add(e["a"])
+    for c, coasts in scen["coasts"].items():
+        lands = {x for xs in coasts.values() for x in xs if x not in SEAS}
+        for cn, xs in coasts.items():  # only seas this coast shares with another coast can leak a link across
+            shared = {x for x in xs if x in SEAS and any(x in ys for o, ys in coasts.items() if o != cn)}
+            out += [[f"{c}/{cn}", x] for x in sorted(lands - set(xs)) if fleet.get(x, set()) & shared]
+    return out
+
+
 def make_spec(codes, colors, scen):
     homes = {h for p in scen["powers"] for h in p["homes"] + p.get("builds", [])}
     scs = homes | set(scen["neutrals"])
@@ -591,7 +610,7 @@ def make_spec(codes, colors, scen):
         "powers": [spec_power(p) for p in scen["powers"]],
         "provinces": provs,
         "adjacency": {"add": [list(x) for x in scen.get("adj_add", [])] + [[a, b, "both"] for a, b in legs],
-                      "remove": [list(x) for x in scen.get("adj_remove", [])]},
+                      "remove": [list(x) for x in scen.get("adj_remove", [])] + coast_removals(scen)},
         "rules": ("Standard Diplomacy rules. Impassable: Beyond the Wall, Skagos, the Mountains of the Moon and the Red "
                   "Mountains. The Vale is entered overland only through the Bloody Gate, the North only through "
                   "Moat Cailin, and Dorne only through the Prince's Pass and the Boneway." + split_rule(scen) + "\n\n"
@@ -861,29 +880,46 @@ COAST_TAG_NUDGE = {"GOD/SC": (-24, 6)}  # keep the tag clear of the title text
 
 def draw_coasts(d, labels, idx, geometry, sc) -> None:
     """Split coasts: trace each coast's shoreline in its own color and tag it (NC, SC, ...) just offshore, so players
-    can see which seas each coast reaches. A fleet there sits on one coast and moves only along that coast's links."""
+    can see which seas each coast reaches. A fleet there sits on one coast and moves only along that coast's links.
+    A sea that washes two coasts is split along the shore: each stretch goes to the coast whose own seas and
+    neighbours lie nearest."""
     for c, coasts in (sc or {}).get("coasts", {}).items():
         m = (labels == idx[c]).astype(np.uint8)
-        grown = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))) > 0
-        rim = (cv2.dilate(m, np.ones((3, 3), np.uint8)) > 0) & ~m.astype(bool)
-        for i, (cn, xs) in enumerate(coasts.items()):
-            ink = COAST_INK[i % len(COAST_INK)]
-            seas = np.isin(labels, [idx[x] for x in xs if x in SEAS])
-            band = rim & seas
-            arr_y, arr_x = np.nonzero(cv2.dilate(band.astype(np.uint8), np.ones((4, 4), np.uint8)))
-            for x, y in zip(arr_x, arr_y):
-                d.point((int(x), int(y)), fill=ink)
-            ys, xs_ = np.nonzero(grown & seas & ~band)
-            if not len(ys):
+        near = cv2.dilate(m, np.ones((3, 3), np.uint8)) > 0
+        rim = near & ~m.astype(bool) & np.isin(labels, [idx[x] for x in SEAS])
+        names = list(coasts)
+        dist = []
+        for cn in names:  # distance to what only this coast touches
+            mine = set(coasts[cn]) - {x for o in names if o != cn for x in coasts[o]}
+            anchor = (near & np.isin(labels, [idx[x] for x in mine])).astype(np.uint8)
+            dist.append(cv2.distanceTransform(1 - anchor, cv2.DIST_L2, 5) if anchor.any() else np.full(m.shape, 1e9, np.float32))
+        owner = np.full(m.shape, -1, np.int8)
+        for s_ in {x for xs in coasts.values() for x in xs if x in SEAS}:
+            who = [k for k, cn in enumerate(names) if s_ in coasts[cn]]
+            px_ = rim & (labels == idx[s_])
+            if len(who) == 1:
+                owner[px_] = who[0]
+            else:
+                best = np.argmin(np.stack([dist[k] for k in who]), axis=0)
+                owner[px_] = np.array(who, np.int8)[best][px_]
+        ys0, xs0 = np.nonzero(m)
+        cx0, cy0 = xs0.mean(), ys0.mean()
+        for k, cn in enumerate(names):
+            ink = COAST_INK[k % len(COAST_INK)]
+            band = owner == k
+            if not band.any():
                 continue
-            ux, uy = geometry["coasts"][f"{c}/{cn}"]["unit"]
-            j = int(np.argmin((xs_ - ux) ** 2 + (ys - uy) ** 2))  # sea pixel nearest the coast's unit spot
+            ys, xs_ = np.nonzero(cv2.dilate(band.astype(np.uint8), np.ones((4, 4), np.uint8)))
+            for x, y in zip(xs_, ys):
+                d.point((int(x), int(y)), fill=ink)
+            ys, xs_ = np.nonzero(band)
+            j = int(np.argmin((xs_ - xs_.mean()) ** 2 + (ys - ys.mean()) ** 2))  # middle of this stretch of shore
             bx, by = float(xs_[j]), float(ys[j])
-            dx, dy = bx - ux, by - uy
+            dx, dy = bx - cx0, by - cy0
             n = max(1.0, float(np.hypot(dx, dy)))
             nx, ny = COAST_TAG_NUDGE.get(f"{c}/{cn}", (0, 0))
-            tx, ty = bx + dx / n * 14 + nx, by + dy / n * 14 + ny
-            d.text((tx, ty), cn, fill=ink, font=font(13, bold=True), anchor="mm", stroke_width=3, stroke_fill="#f4efe3")
+            d.text((bx + dx / n * 16 + nx, by + dy / n * 16 + ny), cn, fill=ink, font=font(13, bold=True), anchor="mm",
+                   stroke_width=3, stroke_fill="#f4efe3")
 
 
 def draw_start(art: Image.Image, labels, idx, geometry, sc) -> Image.Image:

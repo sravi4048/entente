@@ -391,7 +391,7 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
     def put(x: str, y: str, kind: str):
         rel[tuple(sorted((x, y)))] = kind
 
-    coast_of_sea: Dict[str, Dict[str, str]] = {}  # province -> sea -> coast loc
+    coast_of_sea: Dict[str, Dict[str, List[str]]] = {}  # province -> sea -> coast locs (a sea may wash two coasts)
     for p in provs:
         for c in p["coasts"]:
             for s in c["seas"]:
@@ -399,7 +399,7 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
                     res.errors.append(f"{p['code']} coast {c['name']}: {s} isn't a sea province.")
                 elif s not in neighbours[p["code"]]:
                     res.warnings.append(f"{p['code']} coast {c['name']}: {s} doesn't border {p['code']} in the mask.")
-                coast_of_sea.setdefault(p["code"], {})[s] = f"{p['code']}/{c['name']}"
+                coast_of_sea.setdefault(p["code"], {}).setdefault(s, []).append(f"{p['code']}/{c['name']}")
     for code, mapping in coast_of_sea.items():
         for s in neighbours[code] & seas:
             if s not in mapping:
@@ -412,8 +412,7 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
         elif "sea" in (ta, tb):
             sea, land = (ca, cb) if ta == "sea" else (cb, ca)
             if land in coast_of_sea:
-                loc = coast_of_sea[land].get(sea)
-                if loc:
+                for loc in coast_of_sea[land].get(sea, []):
                     put(sea, loc, "fleet")
             else:
                 put(sea, land, "fleet")
@@ -421,8 +420,8 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
             shared = seas_touching(pix) & neighbours[ca] & neighbours[cb]
             put(ca, cb, "army")
             if shared:
-                la = {coast_of_sea[ca][s] for s in shared if s in coast_of_sea.get(ca, {})} if ca in coast_of_sea else {ca}
-                lb = {coast_of_sea[cb][s] for s in shared if s in coast_of_sea.get(cb, {})} if cb in coast_of_sea else {cb}
+                la = {x for s in shared for x in coast_of_sea[ca].get(s, [])} if ca in coast_of_sea else {ca}
+                lb = {x for s in shared for x in coast_of_sea[cb].get(s, [])} if cb in coast_of_sea else {cb}
                 if ca not in coast_of_sea and cb not in coast_of_sea:
                     put(ca, cb, "both")
                 else:
@@ -620,11 +619,20 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
             decor.append({"kind": "impassable", "d": d, "id": p["code"]})
         else:
             geo_provs[p["code"]] = entry_g
+        placed: List[Tuple[float, float]] = []
         for c in p["coasts"]:
-            sea_mask = np.isin(labels[y0:y1, x0:x1], [idx_of[s] for s in c["seas"] if s in idx_of])
+            # aim at the seas only this coast reaches, if any (a sea may wash two coasts), and keep clear of the
+            # coasts already placed so two fleets in one province don't stack
+            own = [s for s in c["seas"] if not any(s in o["seas"] for o in p["coasts"] if o is not c)] or c["seas"]
+            sea_mask = np.isin(labels[y0:y1, x0:x1], [idx_of[s] for s in own if s in idx_of])
             near = cv2.dilate(sea_mask.astype(np.uint8), np.ones((int(unit_r * 4) | 1,) * 2, np.uint8)) > 0
-            cpts = interior_points(sub & near, 1, 1)
+            yy, xx = np.ogrid[: sub.shape[0], : sub.shape[1]]
+            clear = np.ones_like(sub, dtype=bool)
+            for qx, qy in placed:
+                clear &= (yy - qy) ** 2 + (xx - qx) ** 2 > (unit_r * 2.2) ** 2
+            cpts = interior_points(sub & near & clear, 1, 1) or interior_points(sub & near, 1, 1)
             cx, cy = (cpts[0][0], cpts[0][1]) if cpts else (ux, uy)
+            placed.append((cx, cy))
             cu = [round(cx + x0, 1), round(cy + y0, 1)]
             coasts_geo[f"{p['code']}/{c['name']}"] = {"unit": cu, "disl": [round(cu[0] + unit_r * 0.75, 1), round(cu[1] - unit_r * 0.75, 1)]}
 

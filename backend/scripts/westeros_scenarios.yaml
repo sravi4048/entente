@@ -222,8 +222,8 @@ adwd-9p:
       NC: [SOD, YRO, GHO]
       SC: [ESU, SUN, VAI]
     MIS:
-      WC: [SOD, STH]
-      EC: [SHB, CWR, STO]
+      NC: [SHB, STO, CWR]
+      SC: [SOD, SHB, CWR, STH]
     DUS:
       NC: [BOC, MAI, CRK]
       SC: [BLA, KIN, CRK]
