@@ -23,6 +23,7 @@ Owner: Shravan (admin account; approves uploaded maps).
     After editing the YAML, rerun `make_westeros_map.py --all` (needs DejaVu Serif: Linux has it, else set
     `WESTEROS_FONT_DIR`); `tests/test_westeros.py` checks they're in sync. Each scenario also gets `start.png`, a
     preview with homes, centers and opening units drawn in (not uploaded; the site draws those itself).
+    `adjacency.png` draws every engine link (red army, blue fleet, green both; split coasts get their own NC/SC spots).
 - `frontend/` — React 19 + TS + Vite, no UI framework, hand-rolled CSS in `src/styles.css`.
   - `src/orders.ts` — `MapModel` (per-variant geometry helpers), power colors, order parsing.
   - `src/components/MapView.tsx` — renders any variant (incl. the adjacency overlay); `src/orderEntry.tsx` — click-to-order state machine shared by `src/pages/GamePage.tsx` and the sandbox.

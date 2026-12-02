@@ -847,11 +847,43 @@ def draw_art(labels, codes, idx, land, region_of_code, geometry, sc=None) -> Ima
         if not impassable(c):
             d.text((x, y0 + len(shown) * lh - 3), c, fill="#6b5c48" if not sea else "#4f7a94", font=font(11),
                    anchor="mm", stroke_width=1, stroke_fill=halo_c)
+    draw_coasts(d, labels, idx, geometry, sc)
     d.text((W - 26, H - 40), "WESTEROS", fill="#3e3528", font=font(34, bold=True), anchor="rb")
     d.text((W - 26, H - 80), (sc or {}).get("subtitle", "298 AC"), fill="#5a4c3a", font=font(16, italic=True), anchor="rb")
     d.text((W - 26, H - 14), "Geography: GOT-Inspired-Map (cadaei, theMountainGoat, Tear), CC BY-NC-SA 3.0",
            fill="#4f6a7a", font=font(10, italic=True), anchor="rb")
     return img
+
+
+COAST_INK = ("#b5541c", "#6a3d9a", "#1d7a5a")  # one per coast of a split province
+COAST_TAG_NUDGE = {"GOD/SC": (-24, 6)}  # keep the tag clear of the title text
+
+
+def draw_coasts(d, labels, idx, geometry, sc) -> None:
+    """Split coasts: trace each coast's shoreline in its own color and tag it (NC, SC, ...) just offshore, so players
+    can see which seas each coast reaches. A fleet there sits on one coast and moves only along that coast's links."""
+    for c, coasts in (sc or {}).get("coasts", {}).items():
+        m = (labels == idx[c]).astype(np.uint8)
+        grown = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))) > 0
+        rim = (cv2.dilate(m, np.ones((3, 3), np.uint8)) > 0) & ~m.astype(bool)
+        for i, (cn, xs) in enumerate(coasts.items()):
+            ink = COAST_INK[i % len(COAST_INK)]
+            seas = np.isin(labels, [idx[x] for x in xs if x in SEAS])
+            band = rim & seas
+            arr_y, arr_x = np.nonzero(cv2.dilate(band.astype(np.uint8), np.ones((4, 4), np.uint8)))
+            for x, y in zip(arr_x, arr_y):
+                d.point((int(x), int(y)), fill=ink)
+            ys, xs_ = np.nonzero(grown & seas & ~band)
+            if not len(ys):
+                continue
+            ux, uy = geometry["coasts"][f"{c}/{cn}"]["unit"]
+            j = int(np.argmin((xs_ - ux) ** 2 + (ys - uy) ** 2))  # sea pixel nearest the coast's unit spot
+            bx, by = float(xs_[j]), float(ys[j])
+            dx, dy = bx - ux, by - uy
+            n = max(1.0, float(np.hypot(dx, dy)))
+            nx, ny = COAST_TAG_NUDGE.get(f"{c}/{cn}", (0, 0))
+            tx, ty = bx + dx / n * 14 + nx, by + dy / n * 14 + ny
+            d.text((tx, ty), cn, fill=ink, font=font(13, bold=True), anchor="mm", stroke_width=3, stroke_fill="#f4efe3")
 
 
 def draw_start(art: Image.Image, labels, idx, geometry, sc) -> Image.Image:
@@ -902,7 +934,7 @@ def draw_start(art: Image.Image, labels, idx, geometry, sc) -> Image.Image:
     for p in sc["powers"]:
         for u in p["units"]:
             kind, loc = u.split()
-            x, y = provs[loc.split("/")[0]]["unit"]
+            x, y = geometry["coasts"][loc]["unit"] if loc in geometry.get("coasts", {}) else provs[loc.split("/")[0]]["unit"]
             r = 14 * k + 2
             box = [x - r, y - r, x + r, y + r]
             if kind == "A":
@@ -944,6 +976,63 @@ def draw_start(art: Image.Image, labels, idx, geometry, sc) -> Image.Image:
     center(cx, yy, 6, "#ffffff", [], True)
     d.text((x0 + 42, yy), f"{len(sc['neutrals'])} neutral centers", fill="#2b241a", font=fs, anchor="lm")
     d.text((x0 + 42, yy + lh), f"{n_sc} centers, {n_sc // 2 + 1} to win", fill="#2b241a", font=fs, anchor="lm")
+    return img
+
+
+ADJ_INK = {"army": "#c0392b", "fleet": "#1f6fd1", "both": "#16a34a"}
+
+
+def draw_adjacency(art: Image.Image, geometry, adjacency, sc) -> Image.Image:
+    """The art, faded, with every engine link drawn between unit spots: red army only, blue fleet only, green both.
+    Fleet links to a split-coast province end at that coast's own spot (tagged NC, SC, ...); army links end at the
+    province's spot. A dotted grey line ties each coast spot to its province."""
+    img = Image.blend(art.convert("RGB"), Image.new("RGB", art.size, "white"), 0.35)
+    d = ImageDraw.Draw(img)
+    provs, coasts = geometry["provinces"], geometry.get("coasts", {})
+
+    def pos(loc):
+        return coasts[loc]["unit"] if loc in coasts else provs[loc.split("/")[0]]["unit"]
+
+    order = {"fleet": 0, "army": 1, "both": 2}
+    edges = sorted(adjacency, key=lambda e: order[e["type"]])
+    for loc, cg in coasts.items():  # coast spot -> province spot
+        (x1, y1), (x2, y2) = cg["unit"], provs[loc.split("/")[0]]["unit"]
+        n = max(2, int(np.hypot(x2 - x1, y2 - y1) // 5))
+        for i in range(0, n, 2):
+            t0, t1 = i / n, (i + 1) / n
+            d.line([x1 + (x2 - x1) * t0, y1 + (y2 - y1) * t0, x1 + (x2 - x1) * t1, y1 + (y2 - y1) * t1],
+                   fill="#555555", width=2)
+    for width, ink in ((6, lambda t: "#1b1b1b"), (3, ADJ_INK.get)):
+        for e in edges:
+            d.line([*pos(e["a"]), *pos(e["b"])], fill=ink(e["type"]), width=width)
+    used = {x for e in edges for x in (e["a"], e["b"])}
+    for c, p in provs.items():
+        if c in used or any(u.startswith(c + "/") for u in used):
+            x, y = p["unit"]
+            d.ellipse([x - 5, y - 5, x + 5, y + 5], fill="#f4efe3", outline="#1b1b1b", width=2)
+    split = {c: list(cs) for c, cs in (sc or {}).get("coasts", {}).items()}
+    for loc, cg in coasts.items():
+        c, cn = loc.split("/")
+        ink = COAST_INK[split.get(c, [cn]).index(cn) % len(COAST_INK)] if cn in split.get(c, []) else COAST_INK[0]
+        x, y = cg["unit"]
+        d.rounded_rectangle([x - 13, y - 9, x + 13, y + 9], radius=4, fill="#f4efe3", outline=ink, width=2)
+        d.text((x, y), cn, fill=ink, font=font(11, bold=True), anchor="mm")
+    cnt = {t: sum(e["type"] == t for e in edges) for t in ADJ_INK}
+    x0, y0, w, lh = 14, 14, 270, 26
+    rows = [("army", "army only"), ("fleet", "fleet only"), ("both", "army and fleet")]
+    hgt = 40 + (len(rows) + (1 if coasts else 0)) * lh
+    d.rounded_rectangle([x0, y0, x0 + w, y0 + hgt], radius=8, fill="#f4efe3", outline="#3e3528", width=2)
+    d.text((x0 + 12, y0 + 8), "Adjacency", fill="#2b241a", font=font(17, bold=True))
+    for i, (t, lab) in enumerate(rows):
+        yy = y0 + 46 + i * lh
+        d.line([x0 + 12, yy, x0 + 50, yy], fill="#1b1b1b", width=6)
+        d.line([x0 + 12, yy, x0 + 50, yy], fill=ADJ_INK[t], width=3)
+        d.text((x0 + 60, yy), f"{lab} ({cnt[t]})", fill="#2b241a", font=font(14), anchor="lm")
+    if coasts:
+        yy = y0 + 46 + len(rows) * lh
+        d.rounded_rectangle([x0 + 18, yy - 9, x0 + 44, yy + 9], radius=4, fill="#f4efe3", outline=COAST_INK[0], width=2)
+        d.text((x0 + 31, yy), "NC", fill=COAST_INK[0], font=font(11, bold=True), anchor="mm")
+        d.text((x0 + 60, yy), "split coast (fleets only)", fill="#2b241a", font=font(14), anchor="lm")
     return img
 
 
@@ -1026,6 +1115,7 @@ def build_scenario(key: str, out_dir: str, art: bool = True, g=None) -> mapbuild
         img = draw_art(g["labels"], g["codes"], g["idx"], g["land"], g["region_of_code"], res.geometry, sc)
         img.save(os.path.join(out_dir, "map.png"))
         draw_start(img, g["labels"], g["idx"], res.geometry, sc).save(os.path.join(out_dir, "start.png"))
+        draw_adjacency(img, res.geometry, res.adjacency, sc).save(os.path.join(out_dir, "adjacency.png"))
     if debug:
         with open(os.path.join(out_dir, "_report.json"), "w") as f:
             json.dump(res.report(), f, indent=1)
