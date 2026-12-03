@@ -27,7 +27,7 @@ cd frontend && npx tsc -b && npm run build                              # FastAP
 fly deploy                                                              # see README for secrets
 ```
 Always run `pytest -q` and `npx tsc -b` before deploying.
-CI (`.github/workflows/ci.yml`) runs the same checks on every push to `main` and every PR; it does not deploy.
+CI (`.github/workflows/ci.yml`) runs the same checks on every push to `main` and every PR. After a merge to `main` passes them, it runs `flyctl deploy --remote-only` (needs the `FLY_API_TOKEN` repo secret). A manual `fly deploy` still works.
 
 ## Design decisions to keep
 - **Single instance only.** WebSocket fan-out (`hub.py`) and the deadline scheduler run in-process. Fly machine must stay always-on (`auto_stop_machines = "off"`).
