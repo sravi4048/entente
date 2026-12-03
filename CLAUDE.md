@@ -14,12 +14,13 @@ Owner: Shravan (admin account; approves uploaded maps).
   - `app/examples/toy-islands/` — example upload (regenerate with `scripts/make_example_map.py`).
 - `frontend/` — React 19 + TS + Vite, no UI framework, hand-rolled CSS in `src/styles.css`.
   - `src/orders.ts` — `MapModel` (per-variant geometry helpers), power colors, order parsing.
-  - `src/components/MapView.tsx` — renders any variant; `src/pages/GamePage.tsx` — click-to-order state machine.
+  - `src/components/MapView.tsx` — renders any variant (incl. the adjacency overlay); `src/orderEntry.tsx` — click-to-order state machine shared by `src/pages/GamePage.tsx` and the sandbox.
+  - `src/pages/Sandbox.tsx` — private what-if board (all powers, step back/forward, saved in localStorage) + adjacency fetch/legend.
   - `src/pages/Lobby.tsx` (Classic / Variants / Review panes), `src/pages/MapPages.tsx` (upload, review, guide).
 
 ## Commands
 ```bash
-cd backend && pip install -r requirements-dev.txt && pytest -q          # 11 end-to-end API tests
+cd backend && pip install -r requirements-dev.txt && pytest -q          # 12 end-to-end API tests
 cd backend && uvicorn app.main:app --reload --port 8000
 cd frontend && npm install && npm run dev                               # :5173, proxies /api and /ws
 cd frontend && npx tsc -b && npm run build                              # FastAPI serves frontend/dist
@@ -33,6 +34,8 @@ CI (`.github/workflows/ci.yml`) runs the same checks on every push to `main` and
 - **No AI during play.** `ai_rules.py` only proposes map changes at review time; a human applies them. Adjudication stays deterministic.
 - **Games snapshot custom maps** (`games.map_text`, `games.geometry_json`) at start, so editing/unpublishing a variant never breaks a running game. Generated `.map` files are content-addressed under `DATA_DIR/maps/`.
 - Orders are private until the phase resolves; press is revealed to everyone when a game ends.
+- **Adjacency overlay** (`GET /games/{id}/adjacency`) is derived from the game's engine map (`engine.adjacency`), so every variant, uploaded ones included, gets it automatically.
+- **Sandbox** (`POST /games/{id}/sandbox`) is stateless: the client holds a one-phase engine snapshot and sends it back with orders; the server forces map + rules and saves nothing.
 - Auth is deliberately light: username/password + optional `SIGNUP_CODE`. Admin = `ADMIN_USERNAMES` or the first account.
 - Schema changes: there's no Alembic yet; `db._add_missing_columns()` does tiny forward-only ALTERs. Add new columns there.
 

@@ -116,6 +116,35 @@ def test_full_game(clients):
     assert g["phase"] == "S1902M"  # all units held: no centers change, winter is skipped
     assert g["deadline_at"] is not None
 
+    # adjacency overlay comes straight from the engine map
+    adj = {(e["a"], e["b"]): e["type"] for e in c.get(f"/api/games/{gid}/adjacency").json()}
+    assert adj[("MAR", "PIE")] == "both"
+    assert adj[("KIE", "MUN")] == "army"
+    assert adj[("LON", "NTH")] == "fleet"
+    assert adj[("POR", "SPA")] == "army" and adj[("POR", "SPA/NC")] == "fleet"
+    assert ("MAR", "SPA") in adj and ("MAR", "SPA/SC") in adj and ("MAR", "SPA/NC") not in adj
+
+    # sandbox: start from a past phase, adjudicate for any power, nothing saved
+    sb = b.post(f"/api/games/{gid}/sandbox", json={"phase": "S1901M"}).json()
+    assert sb["board"]["phase"] == "S1901M" and "A PAR" in sb["board"]["units"]["FRANCE"]
+    assert "A PAR - PIC" in sb["possible"]["FRANCE"]["PAR"] and "ENGLAND" in sb["possible"]
+    nxt = b.post(
+        f"/api/games/{gid}/sandbox",
+        json={"state": sb["state"], "orders": {"FRANCE": ["A PAR - PIC", "A MAR - GAS"], "ENGLAND": ["F LON - ENG", "A LVP - PAR"]}},
+    ).json()
+    assert nxt["board"]["phase"] == "F1901M" and nxt["last"]["phase"] == "S1901M"
+    assert {"A PIC", "A GAS"} <= set(nxt["board"]["units"]["FRANCE"]) and "F ENG" in nxt["board"]["units"]["ENGLAND"]
+    assert nxt["last"]["orders"]["ENGLAND"] == ["F LON - ENG"]  # the illegal order was dropped
+    live = b.post(f"/api/games/{gid}/sandbox", json={}).json()
+    assert live["board"]["phase"] == "S1902M"
+    assert b.post(f"/api/games/{gid}/sandbox", json={"phase": "S1950M"}).status_code == 400
+    assert b.post(f"/api/games/{gid}/sandbox", json={"state": "{not json"}).status_code == 400
+    # request size is bounded
+    assert b.post(f"/api/games/{gid}/sandbox", json={"state": sb["state"], "orders": {"FRANCE": ["A PAR H"] * 61}}).status_code == 422
+    assert b.post(f"/api/games/{gid}/sandbox", json={"state": sb["state"], "orders": {"FRANCE": ["A" * 65]}}).status_code == 422
+    assert b.post(f"/api/games/{gid}/sandbox", json={"state": sb["state"], "orders": {f"P{i}": [] for i in range(41)}}).status_code == 422
+    assert a.get(f"/api/games/{gid}").json()["phase"] == "S1902M" and a.get(f"/api/games/{gid}").json()["history"] == ["S1901M", "F1901M"]
+
     # draw by unanimous vote of players
     for cl in (a, b, c):
         g = cl.post(f"/api/games/{gid}/draw", json={"vote": True}).json()

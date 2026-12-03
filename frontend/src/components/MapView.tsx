@@ -30,6 +30,8 @@ interface Props {
   interactive?: boolean;
   compact?: boolean;
   adjacency?: AdjacencyLine[];
+  /** With `adjacency`: emphasise this province's links and fade the rest. */
+  adjFocus?: string | null;
   showLabels?: boolean;
 }
 
@@ -189,13 +191,95 @@ function OrderGlyph({ o, unitPos, map }: { o: DrawnOrder; unitPos: Map<string, [
   return null;
 }
 
-const ADJ_STYLE: Record<string, { color: string; dash?: string }> = {
-  both: { color: "#1d2230" },
-  army: { color: "#8a5a16", dash: "6 5" },
-  fleet: { color: "#1559b8", dash: "2 5" },
+/** Colour plus a light mark pattern on top (dashes / dots / none), so link types stay distinct for colour-blind players. */
+export const ADJ_STYLE: Record<string, { color: string; label: string; marks?: [number, number] }> = {
+  army: { color: "#c0392b", label: "Army only", marks: [6, 6] },
+  fleet: { color: "#1f6fd1", label: "Fleet only", marks: [0.1, 5] },
+  both: { color: "#2e8b3e", label: "Army and fleet" },
 };
+export const ADJ_MARK = "#f4efe3";
+const ADJ_ORDER: Record<string, number> = { fleet: 0, army: 1, both: 2 };
 
-export default function MapView({ map, board, orders = [], highlights, selected, onProvinceClick, interactive = true, compact, adjacency, showLabels }: Props) {
+function AdjacencyOverlay({ map, adjacency, focus }: { map: MapModel; adjacency: AdjacencyLine[]; focus?: string | null }) {
+  const k = map.k;
+  const geo = map.geo;
+  const f = focus ? prov(focus) : null;
+  const touches = (e: AdjacencyLine) => !!f && (prov(e.a) === f || prov(e.b) === f);
+  const edges = useMemo(() => [...adjacency].sort((x, y) => ADJ_ORDER[x.type] - ADJ_ORDER[y.type]), [adjacency]);
+  const used = useMemo(() => new Set(adjacency.flatMap((e) => [e.a, e.b])), [adjacency]);
+  const usedProv = useMemo(() => new Set([...used].map(prov)), [used]);
+  const neighbours = useMemo(() => {
+    const out = new Set<string>();
+    if (f) for (const e of adjacency) if (prov(e.a) === f || prov(e.b) === f) out.add(prov(e.a)).add(prov(e.b));
+    return out;
+  }, [adjacency, f]);
+  const lit = (e: AdjacencyLine) => !f || touches(e);
+  const line = (e: AdjacencyLine, i: number, layer: "case" | "ink" | "marks") => {
+    const [x1, y1] = map.posOf(e.a);
+    const [x2, y2] = map.posOf(e.b);
+    const on = lit(e);
+    const w = (on && f ? 1.6 : 1) * k;
+    const marks = ADJ_STYLE[e.type]?.marks;
+    if (layer === "marks" && !marks) return null;
+    return (
+      <line
+        key={`${layer}-${i}`}
+        x1={x1}
+        y1={y1}
+        x2={x2}
+        y2={y2}
+        stroke={layer === "case" ? "#15130f" : layer === "marks" ? ADJ_MARK : ADJ_STYLE[e.type]?.color ?? "#333"}
+        strokeWidth={(layer === "case" ? 5 : layer === "marks" ? 1.3 : 2.6) * w}
+        strokeDasharray={layer === "marks" && marks ? `${marks[0] * w} ${marks[1] * w}` : undefined}
+        strokeLinecap="round"
+        opacity={on ? 1 : 0.12}
+      />
+    );
+  };
+  return (
+    <g pointerEvents="none">
+      {Object.entries(geo.coasts).map(([id, c]) => {
+        const p = geo.provinces[prov(id)];
+        if (!p || !used.has(id)) return null;
+        return <line key={`cl-${id}`} x1={c.unit[0]} y1={c.unit[1]} x2={p.unit[0]} y2={p.unit[1]} stroke="#555" strokeWidth={1.6 * k} strokeDasharray={`${3 * k} ${3 * k}`} />;
+      })}
+      {edges.map((e, i) => line(e, i, "case"))}
+      {edges.map((e, i) => line(e, i, "ink"))}
+      {edges.map((e, i) => line(e, i, "marks"))}
+      {/* Every playable province gets a node; one with no links at all is ringed red, so map reviewers can spot it. */}
+      {Object.entries(geo.provinces).map(([id, p]) =>
+        p.type === "shut" ? null : usedProv.has(id) ? (
+          <circle
+            key={id}
+            cx={p.unit[0]}
+            cy={p.unit[1]}
+            r={(id === f ? 8 : neighbours.has(id) ? 6.5 : 5) * k}
+            fill={id === f ? "#f2c14e" : "#f4efe3"}
+            stroke="#15130f"
+            strokeWidth={1.8 * k}
+            opacity={!f || id === f || neighbours.has(id) ? 1 : 0.35}
+          />
+        ) : (
+          <circle key={id} cx={p.unit[0]} cy={p.unit[1]} r={7 * k} fill="#f4efe3" stroke="#d7261e" strokeWidth={3 * k}>
+            <title>{`${p.name} has no links`}</title>
+          </circle>
+        ),
+      )}
+      {Object.entries(geo.coasts).map(([id, c]) =>
+        used.has(id) ? (
+          <g key={`c-${id}`} transform={`translate(${c.unit[0]} ${c.unit[1]}) scale(${k})`} opacity={!f || prov(id) === f || neighbours.has(prov(id)) ? 1 : 0.35}>
+            <rect x={-12} y={-8} width={24} height={16} rx={4} fill="#f4efe3" stroke={ADJ_STYLE.fleet.color} strokeWidth={1.8} />
+            <text textAnchor="middle" dominantBaseline="central" fontSize={10} fontWeight={700} fill={ADJ_STYLE.fleet.color}>
+              {id.split("/")[1]}
+            </text>
+          </g>
+        ) : null,
+      )}
+    </g>
+  );
+}
+
+export default function MapView({ map, board, orders = [], highlights, selected, onProvinceClick, interactive = true, compact, adjacency, adjFocus, showLabels }: Props) {
   const geo = map.geo;
   const W = geo.width;
   const H = geo.height;
@@ -453,26 +537,7 @@ export default function MapView({ map, board, orders = [], highlights, selected,
           )}
         </g>
 
-        {adjacency && (
-          <g pointerEvents="none" opacity={0.85}>
-            {adjacency.map((a, i) => {
-              const [x1, y1] = map.posOf(a.a);
-              const [x2, y2] = map.posOf(a.b);
-              const st = ADJ_STYLE[a.type] ?? ADJ_STYLE.both;
-              return (
-                <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={st.color} strokeWidth={2.4 * k} strokeDasharray={st.dash?.split(" ").map((n) => Number(n) * k).join(" ")} strokeLinecap="round">
-                  <title>{`${a.a} — ${a.b}: ${a.type}`}</title>
-                </line>
-              );
-            })}
-            {Object.entries(geo.provinces).map(([id, p]) => (
-              <circle key={id} cx={p.unit[0]} cy={p.unit[1]} r={5 * k} fill="#fff" stroke="#1d2230" strokeWidth={1.5 * k} />
-            ))}
-            {Object.entries(geo.coasts).map(([id, c]) => (
-              <circle key={id} cx={c.unit[0]} cy={c.unit[1]} r={4 * k} fill="#1559b8" stroke="#fff" strokeWidth={1.2 * k} />
-            ))}
-          </g>
-        )}
+        {adjacency && <AdjacencyOverlay map={map} adjacency={adjacency} focus={adjFocus} />}
 
         <g pointerEvents="none">
           {orders.map((o, i) => (

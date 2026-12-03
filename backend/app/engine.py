@@ -150,6 +150,96 @@ def process(game: EngineGame, orders_by_power: Dict[str, List[str]]) -> None:
     game.process()
 
 
+# ---- adjacency (derived from the engine map, so it works for every variant)
+
+_ADJ_CACHE: Dict[str, List[dict]] = {}
+
+
+def adjacency(map_name: str) -> List[dict]:
+    """Every link the engine allows a unit to move along: [{a, b, type: army|fleet|both}].
+
+    Army links join provinces; fleet links into split-coast provinces end at the coast
+    (e.g. SPA/NC), exactly as the adjudicator sees them. Convoy routes are not links.
+    Cached per map; generated maps are content-addressed, so a name never changes meaning.
+    """
+    key = map_name
+    if key in _ADJ_CACHE:
+        return _ADJ_CACHE[key]
+    m = new_game(map_name).map
+    abut = {k.upper(): [n.upper() for n in v] for k, v in m.loc_abut.items()}
+    kinds: Dict[tuple, set] = {}
+    for loc in sorted(abut):
+        for other in abut[loc]:
+            pair = tuple(sorted((loc, other)))
+            for unit, kind in (("A", "army"), ("F", "fleet")):
+                if m.abuts(unit, loc, "-", other) and m.abuts(unit, other, "-", loc):
+                    kinds.setdefault(pair, set()).add(kind)
+    out = [
+        {"a": a, "b": b, "type": "both" if len(k) == 2 else next(iter(k))}
+        for (a, b), k in sorted(kinds.items())
+    ]
+    _ADJ_CACHE[key] = out
+    return out
+
+
+# ---- sandbox: a private what-if board, carried by the client as a one-phase snapshot
+
+def _trim(game: EngineGame) -> EngineGame:
+    for h in (game.state_history, game.order_history, game.result_history, game.message_history):
+        h.clear()
+    return game
+
+
+def sandbox_from(game: EngineGame, phase: Optional[str] = None) -> EngineGame:
+    """A history-free copy of the game at `phase` (default: the live phase)."""
+    if phase and phase != game.get_current_phase():
+        if phase not in game.state_history:
+            raise ValueError("No such phase")
+        data = game.get_phase_from_history(phase)
+        fresh = EngineGame(map_name=game.map_name, rules=list(RULES))
+        fresh.set_phase_data(data)
+        return _trim(fresh)
+    return _trim(load(dump(game), game.map_name))
+
+
+def sandbox_load(state_json: str, map_name: str) -> EngineGame:
+    data = json.loads(state_json)
+    if not isinstance(data, dict) or not isinstance(data.get("phases"), list) or len(data["phases"]) != 1:
+        raise ValueError("Bad sandbox state")
+    data["map"] = map_name  # never trust the client's map or rules
+    data["rules"] = list(RULES)
+    return from_saved_game_format(data)
+
+
+def sandbox_process(game: EngineGame, orders_by_power: Dict[str, List[str]]) -> dict:
+    """Adjudicate one sandbox phase. Illegal orders are dropped (IGNORE_ERRORS)."""
+    phase = game.get_current_phase()
+    accepted = {}
+    for p in powers(game):
+        game.set_orders(p, [" ".join(str(o).upper().split()) for o in orders_by_power.get(p, [])[:60]])
+        accepted[p] = list(game.get_orders(p))  # illegal orders were dropped by IGNORE_ERRORS
+    game.process()
+    results = game.result_history.get(phase, {}) if phase in game.result_history else {}
+    last = {
+        "phase": phase,
+        "phase_label": phase_label(phase),
+        "orders": {p: o for p, o in accepted.items() if o},
+        "results": {str(u): [str(r) for r in res] for u, res in results.items()},
+    }
+    _trim(game)
+    return last
+
+
+def sandbox_view(game: EngineGame) -> dict:
+    done = is_done(game)
+    return {
+        "state": dump(game),
+        "board": board(game),
+        "possible": {} if done else {p: o for p in powers(game) if (o := possible_orders(game, p))},
+        "winner": solo_winner(game),
+    }
+
+
 def solo_winner(game: EngineGame) -> Optional[str]:
     need = int(game.victory[0]) if game.victory else len(game.map.scs) // 2 + 1
     for p in powers(game):

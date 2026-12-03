@@ -1,6 +1,6 @@
 import json
 import secrets
-from typing import List, Literal, Optional
+from typing import Annotated, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -453,6 +453,58 @@ def history(gid: int, phase: str, user: User = Depends(current_user), db: Sessio
     if not h:
         raise HTTPException(404, "No such phase")
     return h
+
+
+@router.get("/games/{gid}/adjacency")
+def game_adjacency(gid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Movement links for this game's map, straight from the adjudicator."""
+    g = _load_game(db, gid)
+    _member(g, user)
+    try:
+        map_name = registry.engine_map_for_game(db, g)
+    except LookupError:
+        raise HTTPException(404, "Map not found")
+    return engine.adjacency(map_name)
+
+
+SandboxOrder = Annotated[str, Field(max_length=64)]
+
+
+class SandboxIn(BaseModel):
+    state: Optional[str] = Field(default=None, max_length=400_000)
+    phase: Optional[str] = Field(default=None, max_length=12)
+    # At most 40 powers, 60 orders each, short strings: bounds the work one request can ask for.
+    orders: Dict[Annotated[str, Field(max_length=40)], Annotated[List[SandboxOrder], Field(max_length=60)]] = Field(
+        default_factory=dict, max_length=40
+    )
+
+
+@router.post("/games/{gid}/sandbox")
+def sandbox(gid: int, body: SandboxIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Private what-if board. With no `state`, start from the live phase (or `phase` from history).
+    With a `state`, adjudicate `orders` for any powers and return the next phase. Nothing is saved."""
+    g = _load_game(db, gid)
+    _member(g, user)
+    if not g.engine_state:
+        raise HTTPException(400, "The game hasn't started")
+    map_name = registry.engine_map_for_game(db, g)
+    if body.state is None:
+        try:
+            eng = engine.sandbox_from(service.load_engine(g), body.phase.upper() if body.phase else None)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return engine.sandbox_view(eng)
+    try:
+        eng = engine.sandbox_load(body.state, map_name)
+    except Exception:  # client-supplied snapshot: anything malformed is a 400
+        raise HTTPException(400, "Bad sandbox state")
+    if engine.is_done(eng):
+        raise HTTPException(400, "This sandbox game is over")
+    try:
+        last = engine.sandbox_process(eng, body.orders)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {**engine.sandbox_view(eng), "last": last}
 
 
 # ==================================================================== press

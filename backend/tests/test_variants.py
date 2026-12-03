@@ -133,6 +133,10 @@ def test_upload_review_and_play(users, monkeypatch):
     assert "F AAA - CCC" in g["possible_orders"]["AAA"]  # the canal
     geo = c.get(f"/api/games/{g['id']}/map").json()
     assert geo["style"] == "image" and geo["image"] == f"/api/variants/{slug}/image"
+    # the in-game adjacency overlay is derived from the engine map and matches the uploaded map's report
+    game_adj = {(x["a"], x["b"], x["type"]) for x in c.get(f"/api/games/{g['id']}/adjacency").json()}
+    assert game_adj == {(x["a"], x["b"], x["type"]) for x in v["report"]["adjacency"]}
+    assert ("AAA", "CCC", "fleet") in game_adj
     img = c.get(geo["image"])
     assert img.headers["content-type"] == "image/png" and "sandbox" in img.headers["content-security-policy"]
     c.post(f"/api/games/{g['id']}/orders", json={"orders": ["F AAA - CCC"]})
