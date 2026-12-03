@@ -10,15 +10,18 @@ Owner: Shravan (admin account; approves uploaded maps).
   - `app/api.py` — auth, friends, games, orders, press. `app/variants_api.py` — map upload/review/AI.
   - `app/mapbuild.py` — uploaded map (mask PNG + spec) → engine `.map` text + render geometry + report.
   - `app/variants/` — `registry.py` (built-in + uploaded variants), `mapgeom.py` (SVG → mask), `ai_rules.py`.
-  - `app/maps/<slug>/` — built-in variants, one folder each, named by its slug; all live without review. Two kinds:
-    engine maps (`classic`, `ancmed`, `modern`: `variant.json` + `geometry.json`, regenerate with
-    `scripts/build_builtin_maps.py`) and maps built like an upload (`spec.yaml` + `mask.png` [+ `map.png`]). The Docker
-    build prebuilds those (`python -m app.variants.registry` → `backend/prebuilt/`, gitignored) because building a big
-    map peaks around 600 MB and the VM has 512 MB; at runtime they're only read. Locally they build on first use and
-    cache under `DATA_DIR/maps/`.
+  - `app/maps/<slug>/` — built-in variants, one folder each, named by its slug; all live without review. Finished
+    data only, read as is: `variant.json` + `geometry.json` (+ `map.png` art). `variant.json` either names a map the
+    engine ships (`"map"`: classic, ancmed, modern; regenerate with `scripts/build_builtin_maps.py`) or points at the
+    folder's own `engine.map` (`"map_file"`, with victory and supply_centers).
+  - `map_sources/<slug>/` — editable sources for the `engine.map` kind (`spec.yaml` + `mask.png`, plus previews). Not
+    shipped; the site never reads them. After editing, `python scripts/export_map.py map_sources/<slug>` rewrites
+    `app/maps/<slug>/` (same build as uploads; it refuses to write a map with errors). Building a big map peaks around
+    600 MB, more than the 512 MB VM, which is one more reason it happens offline.
   - `app/examples/toy-islands/` — the upload template the guide links to, not a variant (regenerate with `scripts/make_example_map.py`).
   - `app/maps/westeros-<scenario>/` — Westeros (298-7p, 298-8p, 298-9p, adwd-9p), all one geometry.
-    Geometry: `scripts/make_westeros_map.py` (cached in `scripts/.westeros_cache/`). Game layers (homes, units,
+    Geometry: `scripts/make_westeros_map.py`, which writes both `map_sources/westeros-*/` and `app/maps/westeros-*/`
+    (cached in `scripts/.westeros_cache/`). Game layers (homes, units,
     centers, added links, `keep_neutral` locks): `scripts/westeros_scenarios.yaml`. Balance: `scripts/westeros_balance.py`
     (static metrics in ~2s; `--sim N` greedy-bot self-play; `--try="op; op"` scores hand-made packages, e.g.
     `+home TUL TWI; +unit TUL A TWI; -sc TAR; +river trident`; `--search --apply` hill-climbs, weaker). Bots are
@@ -51,9 +54,9 @@ CI (`.github/workflows/ci.yml`) runs the same checks on every push to `main` and
 - **No AI during play.** `ai_rules.py` only proposes map changes at review time; a human applies them. Adjudication stays deterministic.
 - **Games snapshot custom maps** (`games.map_text`, `games.geometry_json`) at start, so editing/unpublishing a variant never breaks a running game. Generated `.map` files are content-addressed under `DATA_DIR/maps/`.
 - Orders are private until the phase resolves; press is revealed to everyone when a game ends.
-- **Maps in code are built-ins.** Add a folder under `app/maps/` and merge: no upload, no review, no database row.
-  The folder name is the slug (a spec `slug`, if set, must match); a folder that doesn't build fails the Docker build.
-  Games on them snapshot `map_text`/`geometry_json` like uploads, so editing the folder can't break a running game.
+- **Maps in code are built-ins.** Export a folder into `app/maps/` and merge: no upload, no review, no database row,
+  and nothing is built at runtime. The folder name is the slug. Games on them snapshot `map_text`/`geometry_json` like
+  uploads, so a later change to the folder can't break a running game.
   Maps people upload on the site still go through review (`variants` table).
 - **Adjacency overlay** (`GET /games/{id}/adjacency`) is derived from the game's engine map (`engine.adjacency`), so every variant, uploaded ones included, gets it automatically.
 - **Sandbox** (`POST /games/{id}/sandbox`) is stateless: the client holds a one-phase engine snapshot and sends it back with orders; the server forces map + rules and saves nothing.

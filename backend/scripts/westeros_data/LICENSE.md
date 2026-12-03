@@ -10,8 +10,9 @@ That data is licensed under the Creative Commons Attribution-NonCommercial-Share
 3.0 Unported License (https://creativecommons.org/licenses/by-nc-sa/3.0/).
 
 Changes: cropped to Westeros, simplified, split into Diplomacy provinces and sea
-zones, and given powers, supply centers and starting units. The files in this
-folder (`map.png`, `mask.png`, `spec.yaml`) and `backend/scripts/westeros_data/`
-are distributed under the same license. Non-commercial use only.
+zones, and given powers, supply centers and starting units. The Westeros files in
+`backend/app/maps/westeros-*/`, `backend/map_sources/westeros-*/` and
+`backend/scripts/westeros_data/` are distributed under the same license.
+Non-commercial use only.
 
 Regenerate with `python backend/scripts/make_westeros_map.py`.

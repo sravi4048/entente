@@ -17,8 +17,6 @@ WORKDIR /app
 COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/app ./app
-# Build the maps in app/maps/ now: a big one needs more memory than the VM has. A map that doesn't build fails the deploy.
-RUN python -m app.variants.registry
 COPY --from=web /web/dist ./static
 RUN mkdir -p /data && useradd --create-home --uid 1000 entente && chown -R entente /data /app
 VOLUME ["/data"]

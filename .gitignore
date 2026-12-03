@@ -11,4 +11,3 @@ __pycache__/
 *.tsbuildinfo
 backups/
 backend/scripts/.westeros_cache/
-backend/prebuilt/

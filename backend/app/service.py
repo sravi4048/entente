@@ -163,7 +163,7 @@ def start_game(db: Session, game: Game) -> None:
         game.map_text = v.map_text
         game.geometry_json = v.geometry_json
         eng = engine.new_game(registry.ensure_map_file(v.map_text))
-    elif ref.map_text:  # a spec.yaml built-in: snapshot it too, since editing the repo changes it
+    elif ref.map_text:  # a built-in with its own engine.map: snapshot it too, since a later deploy may change it
         game.map_text = ref.map_text
         game.geometry_json = json.dumps(registry.builtin_geometry(ref.slug))
         eng = engine.new_game(registry.ensure_map_file(ref.map_text))

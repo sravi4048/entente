@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -15,7 +14,6 @@ from .auth import COOKIE_NAME, user_from_token
 from .config import SCHEDULER_INTERVAL_SECONDS, STATIC_DIR
 from .db import SessionLocal, init_db
 from .hub import hub
-from .variants import registry
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("entente")
@@ -35,8 +33,6 @@ async def deadline_loop() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    # build the maps in app/maps/ in the background, so the health check passes while they build
-    threading.Thread(target=registry.warm, name="build-maps", daemon=True).start()
     hub.bind(asyncio.get_running_loop())
     task = asyncio.create_task(deadline_loop())
     yield

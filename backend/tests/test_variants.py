@@ -11,7 +11,6 @@ from app.main import app
 from app.variants import ai_rules
 
 EX = Path(__file__).resolve().parent.parent / "app" / "examples" / "toy-islands"
-MAPS = Path(__file__).resolve().parent.parent / "app" / "maps"
 
 
 def client_for(name: str) -> TestClient:
@@ -195,8 +194,8 @@ def test_multiple_signup_codes(monkeypatch):
 
 
 def test_westeros_scenarios_are_builtin(users):
-    """Maps added in code (app/maps/<slug>/spec.yaml) are built-ins: listed for everyone without review,
-    with art, playable, snapshotted into games; a user's own upload of the same files gets a fresh slug."""
+    """Maps added in code (app/maps/<slug>/ with an engine.map) are built-ins: listed for everyone without
+    review, with art, playable, snapshotted into games; a user's upload with the same slug gets a fresh one."""
     from app.db import SessionLocal, Variant
 
     want = {
@@ -235,53 +234,28 @@ def test_westeros_scenarios_are_builtin(users):
     finally:
         db.close()
 
-    d = MAPS / "westeros-298-7p"
-    r = c.post("/api/variants", files={"spec_file": ("spec.yaml", (d / "spec.yaml").read_bytes(), "text/yaml"),
-                                       "image": ("map.png", (d / "map.png").read_bytes(), "image/png"),
-                                       "mask": ("mask.png", (d / "mask.png").read_bytes(), "image/png")})
+    # a user's upload can't take a built-in's slug: it gets a fresh one and goes through review
+    spec = yaml.safe_load((EX / "spec.yaml").read_text())
+    spec["slug"] = "westeros-298-7p"
+    r = c.post("/api/variants", files=files_png(yaml.safe_dump(spec).encode()))
     assert r.status_code == 200 and r.json()["slug"] == "westeros-298-7p-2" and r.json()["status"] == "pending"
 
 
 def test_every_map_folder_is_builtin(users):
-    """app/maps/<slug>/ is either an engine built-in (variant.json) or a map built like an upload (spec.yaml),
-    and every folder builds and is listed under its folder name."""
+    """Each app/maps/<slug>/ holds finished data: variant.json + geometry.json, and either an engine map name or
+    its own engine.map. Every folder is listed as a built-in; nothing in it is built at runtime."""
+    import json
+
     from app.variants.registry import MAPS_DIR, builtin_slugs
 
     folders = sorted(p for p in MAPS_DIR.iterdir() if p.is_dir() and not p.name.startswith(("_", ".")))
-    kinds = {p.name: ((p / "variant.json").exists(), (p / "spec.yaml").exists()) for p in folders}
-    assert all(a != b for a, b in kinds.values()), f"each folder needs exactly one of variant.json / spec.yaml: {kinds}"
     for p in folders:
-        if (p / "spec.yaml").exists():
-            assert yaml.safe_load((p / "spec.yaml").read_text()).get("slug", p.name) == p.name
+        meta = json.loads((p / "variant.json").read_text())
+        assert (p / "geometry.json").exists(), p.name
+        assert ("map" in meta) != ("map_file" in meta), f"{p.name}: set exactly one of map / map_file"
+        if "map_file" in meta:
+            assert (p / meta["map_file"]).exists() and {"victory", "supply_centers"} <= set(meta), p.name
+        assert not (p / "spec.yaml").exists() and not (p / "mask.png").exists(), f"{p.name}: sources go in map_sources/"
     assert builtin_slugs()[:3] == ["classic", "ancmed", "modern"]
-    assert set(builtin_slugs()) == set(kinds), "a map folder failed to build (see the log)"
-    assert {b["slug"] for b in users["carol"].get("/api/variants").json()["builtin"]} == set(kinds)
-    # built spec.yaml maps are cached on disk, so a restart reads them back instead of rebuilding
-    from app.config import MAPS_CACHE_DIR
-    from app.variants import registry
-    spec_maps = [k for k, (_, is_spec) in kinds.items() if is_spec]
-    assert all(list(MAPS_CACHE_DIR.glob(f"built-{k}-*.json")) or list(registry.PREBUILT_DIR.glob(f"built-{k}-*.json"))
-               for k in spec_maps)
-    before = registry._spec_build("westeros-298-7p")
-    registry._spec_build.cache_clear()
-    after = registry._spec_build("westeros-298-7p")
-    assert after["map_text"] == before["map_text"] and after["geometry"] == before["geometry"]
-
-
-def test_prebuild_fails_on_a_broken_map(tmp_path, monkeypatch):
-    """The Docker build's prebuild step builds every spec.yaml folder and names the ones that don't build,
-    so a broken map fails the deploy instead of vanishing from the site."""
-    import shutil
-
-    from app.variants import registry
-
-    maps = tmp_path / "maps"
-    shutil.copytree(EX, maps / "toy-islands")
-    shutil.copytree(EX, maps / "bad-map")
-    spec = yaml.safe_load((maps / "bad-map" / "spec.yaml").read_text())
-    spec["slug"] = "something-else"
-    (maps / "bad-map" / "spec.yaml").write_text(yaml.safe_dump(spec))
-    monkeypatch.setattr(registry, "MAPS_DIR", maps)
-    out = tmp_path / "prebuilt"
-    assert registry.prebuild(out) == ["bad-map"]
-    assert [p.name.split("-")[1] for p in out.glob("built-*.json")] == ["toy"]
+    assert set(builtin_slugs()) == {p.name for p in folders}
+    assert {b["slug"] for b in users["carol"].get("/api/variants").json()["builtin"]} == {p.name for p in folders}
