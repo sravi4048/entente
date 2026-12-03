@@ -10,6 +10,7 @@ import { useLive } from "../live";
 import { OrderControls, OrderSelect, useOrderEntry } from "../orderEntry";
 import { describeOrder, parseOrder, powerAdj, prov, titleCase, useMap } from "../orders";
 import type { GameDetail, HistoryPhase, Message, UserBrief } from "../types";
+import DeleteGameModal from "../components/DeleteGameModal";
 import { AdjacencyLegend, SandboxView, useAdjacency } from "./Sandbox";
 
 type Tab = "orders" | "press" | "powers" | "history";
@@ -408,16 +409,7 @@ function TopBar({
   onError: (m: string) => void;
 }) {
   const [timer, setTimer] = useState(false);
-  const deleteGame = async () => {
-    const stage = game.status === "forming" ? "" : game.status === "active" ? " It's in progress." : " It's finished.";
-    if (!confirm(`Delete "${game.name}" for every player?${stage} Its orders, press and history are gone for good.`)) return;
-    try {
-      await api.del(`/games/${game.id}`);
-      location.hash = "#/";
-    } catch (e) {
-      onError((e as Error).message);
-    }
-  };
+  const [deleting, setDeleting] = useState(false);
   return (
     <header className="topbar">
       <a href="#/" className="back" aria-label="Back to lobby">
@@ -435,12 +427,13 @@ function TopBar({
           </button>
         )}
         {isAdmin && (
-          <button className="btn ghost small danger" onClick={deleteGame} title="Site admins: delete this game for everyone">
+          <button className="btn ghost small danger" onClick={() => setDeleting(true)} title="Site admins: delete this game for everyone">
             Delete game
           </button>
         )}
         {game.my_power && <PowerChip power={game.my_power} />}
       </div>
+      {deleting && <DeleteGameModal game={game} onClose={() => setDeleting(false)} onError={onError} />}
       {timer && <TimerModal game={game} skew={skew} onClose={() => setTimer(false)} onChange={onChange} onError={onError} />}
     </header>
   );
