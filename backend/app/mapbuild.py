@@ -543,9 +543,12 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
                 res.errors.append(f"{pw['name']}: {base} has no coast {coast}.")
             if t == "A" and coast:
                 res.errors.append(f"{pw['name']}: armies don't take a coast ({u}).")
+    # A sea center is taken by a fleet like any other (e.g. Westeros' Stepstones), but nobody can build there.
+    sea_homes = {h for pw in spec["powers"] for h in pw["homes"]
+                 if h in by_code and by_code[h]["sc"] and by_code[h]["type"] == "sea"}
+    for h in sorted(sea_homes):
+        res.errors.append(f"{h}: a sea supply center can't be a home (nothing can be built at sea).")
     for p in provs:
-        if p["sc"] and p["type"] == "sea":
-            res.errors.append(f"{p['code']}: supply centers must be on land.")
         if p["sc"] and p["impassable"]:
             res.errors.append(f"{p['code']}: an impassable province can't be a supply center.")
     victory = spec["victory"] if spec["victory"] is not None else len(scs) // 2 + 1

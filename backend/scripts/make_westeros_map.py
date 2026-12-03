@@ -160,24 +160,30 @@ ISLANDS = {
     "FAI": ("Fair Isle", ["Fair Isle"], "west"),
     "SIS": ("The Three Sisters", ["Longsister", "Sweetsister", "Littlesister"], "vale"),
     "DRA": ("Dragonstone", ["Dragonstone"], "crown"),
+    "DRF": ("Driftmark", ["Driftmark"], "crown"),  # no center; a strait to Dragonstone (scenario adj_add)
     "TAR": ("Tarth", ["Tarth"], "storm"),
     "ARB": ("The Arbor", ["The Arbor"], "reach"),
     "SHD": ("Shield Islands", ["Shield Islands"], "reach"),
-    "STE": ("The Stepstones", ["Stepstones"], "dorne"),
 }
 IMPASSABLE_ISLANDS = {"SKA"}
 # Only part of a source island group belongs to the province: name -> test on the island's centre (lon, lat).
-ISLAND_FILTER = {"Stepstones": lambda lon, lat: lat < -5.5}  # the southern Stepstones, nearest Sunspear
+ISLAND_FILTER = {}
+# Source islands drawn as scenery inside a sea province: sea code -> island names (drawn when their centre lies in
+# that sea). The Stepstones are a sea province holding a center, so only fleets go there and can always retreat.
+DECOR_ISLANDS = {"STE": ["Stepstones", "Bloodstone", "Grey Gallows"]}
 # Hand-placed names where the automatic spot collides with markers: code -> (lon, lat, font size).
 LABEL_AT = {
     "FAI": (5.55, 7.0, 12),    # in open water west of the island
     "ROC": (4.65, 5.68, 12),   # just offshore of the headland, which the markers fill
     "GOL": (12.02, 6.3, 11),   # south-east of the unit, clear of the center marker
     "WAY": (13.08, 7.15, 10),  # below the unit in the narrow border province (two lines)
+    "DRA": (25.3, 7.5, 12),    # Dragonstone and Driftmark: names clear of the strait between them
+    "DRF": (23.55, 6.15, 12),
+    "STE": (27.3, -9.0, 12),   # among the islets, clear of the title in the corner
     "LLT": (1.05, -1.0, 12),   # edge strips: the automatic spot lands in a corner
     "ESS": (28.05, 12.0, 10),
 }
-LABEL_LINES = {"WAY": ["Wayfarer's", "Rest"], "LLT": ["LAST", "LIGHT"], "ESS": ["COAST", "OF", "ESSOS"]}
+LABEL_LINES = {"WAY": ["Wayfarer's", "Rest"], "LLT": ["LONELY", "LIGHT"], "ESS": ["COAST", "OF", "ESSOS"]}
 BEYOND = ("BEY", "Beyond the Wall")
 FIXED_NAMES = {"MOO": "Mountains of the Moon", "BLG": "The Bloody Gate", "RMO": "Red Mountains",
                "PRI": "Prince's Pass", "BON": "The Boneway"}
@@ -197,22 +203,26 @@ SEAS = {  # code -> (name, [(lon, lat, weight), ...])
     "NSS": ("North Sunset Sea", [(2.0, 27.0, 0), (2.0, 21.0, 0), (2.0, 15.0, 0)]),
     "BLZ": ("Blazewater Bay", [(8.0, 20.0, 10)]),
     "IRB": ("Ironman's Bay", [(11.0, 12.6, 0), (11.5, 15.5, 0)]),
-    "GSO": ("Golden Sound", [(5.0, 7.5, 0)]),
+    # north and east of Fair Isle, and down Casterly Rock's shore to the South Sunset Sea
+    "GSO": ("Golden Sound", [(5.0, 8.6, 0), (7.1, 7.9, 0), (6.55, 6.4, 10), (6.1, 5.95, 10)]),
     "SSS": ("South Sunset Sea", [(3.0, 1.5, 0), (3.0, -3.0, 0), (5.4, 4.6, 0)]),  # includes the waters off Lannisport
-    # open ocean along the west edge, outside the Sunset seas
-    "LLT": ("Last Light", [(0.0, y, 0) for y in (13.0, 10.5, 8.0, 5.5, 3.0, 0.5, -2.0, -4.5, -7.0, -9.5)]),
+    # open ocean along the west edge, outside the Sunset seas; an arm reaches east to Fair Isle's western shore
+    "LLT": ("Lonely Light", [(0.0, y, 0) for y in (13.0, 10.5, 8.0, 5.5, 3.0, 0.5, -2.0, -4.5, -7.0, -9.5)]
+            + [(x, 7.3, -6) for x in (1.6, 2.8, 4.0, 5.0, 5.9)] + [(6.35, 7.05, -6), (6.6, 7.4, 0)]),
     "RED": ("Redwyne Straits", [(6.0, -8.6, 0)]),
-    "WSU": ("West Summer Sea", [(4.0, -12.0, 0), (9.0, -11.7, 0), (15.0, -11.7, 0)]),  # reaches west to Last Light
-    "ESU": ("East Summer Sea", [(21.0, -11.7, 0), (25.8, -10.0, 0), (26.2, -6.5, 0), (26.7, -3.4, 0),
-                                (29.0, -6.0, 0), (29.0, -9.0, 0)]),  # wraps east of the Stepstones
+    "WSU": ("West Summer Sea", [(4.0, -12.0, 0), (9.0, -11.7, 0), (15.0, -11.7, 0)]),  # reaches west to Lonely Light
+    # the old East Summer Sea, named for the islets in it (scenery: see DECOR_ISLANDS)
+    "STE": ("The Stepstones", [(21.0, -11.7, 0), (25.8, -10.0, 0), (26.2, -6.5, 0), (26.7, -3.4, 0),
+                               (29.0, -6.0, 0), (29.0, -9.0, 0)]),
     "SOD": ("Sea of Dorne", [(20.5, -6.0, 10), (23.5, -6.0, 0)]),
     "SHB": ("Shipbreaker Bay", [(24.6, -1.0, 0), (25.3, -3.9, 0)]),
     "STT": ("Straits of Tarth", [(26.0, 2.6, 0), (25.8, -0.8, 0)]),
-    "GLT": ("The Gullet", [(25.2, 6.6, 0), (25.9, 8.6, 0)]),
-    "BLA": ("Blackwater Bay", [(22.0, 5.2, 10)]),
+    # Driftmark lies in the Gullet (south and west of it), Blackwater Bay keeping its shore with Crackclaw Point
+    "GLT": ("The Gullet", [(25.2, 6.6, 0), (25.9, 8.6, 0), (23.5, 6.3, 0), (23.0, 6.6, -6)]),
+    "BLA": ("Blackwater Bay", [(22.0, 5.2, 10), (22.4, 7.05, 0)]),
     "BOC": ("Bay of Crabs", [(22.5, 9.9, 10)]),
     "NAR": ("Narrow Sea", [(27.0, 11.5, 0), (27.0, 15.5, 0), (27.2, 18.5, 0)]),
-    # a strip along the east edge, Shivering Sea down to the East Summer Sea; ESU/STT keep it off Shipbreaker Bay
+    # a strip along the east edge, Shivering Sea down to the East Summer Sea; STE/STT keep it off Shipbreaker Bay
     # and the Stepstones
     "ESS": ("Coast of Essos", [(29.4, y, 0) for y in (20.0, 18.0, 15.5, 13.0, 10.5, 8.0, 5.5, 3.0, 0.5)]
             + [(29.2, -2.0, 0)]),
@@ -742,12 +752,22 @@ def draw_art(labels, codes, idx, land, region_of_code, geometry, sc=None) -> Ima
     arr[coast_w] = hexrgb("#3e3528")
     img = Image.fromarray(arr)
     d = ImageDraw.Draw(img)
+    for sea_code, names in DECOR_ISLANDS.items():  # islets that are scenery, not provinces
+        tint = REGION_TINT["dorne"]
+        for isl in REF["islands"]:
+            if isl["name"] not in names:
+                continue
+            ring = ring_px(isl["ring"])
+            cx, cy = sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring)
+            if 0 <= cx < W and 0 <= cy < H and labels[int(cy), int(cx)] == idx[sea_code]:
+                d.polygon(ring, fill=tint, outline="#3e3528", width=2)
     wl = wall_line()
     d.line(wl, fill="#f8fcff", width=8)
     d.line([(x, y - 4) for x, y in wl], fill="#8ea6b8", width=1)
     d.line([(x, y + 4) for x, y in wl], fill="#62788a", width=1)
 
-    # added adjacencies between provinces that don't visibly touch: a dashed crossing at the narrowest gap
+    # added adjacencies between provinces that don't visibly touch: a dotted strait at the narrowest gap
+    straits = []
     for a_, b_, *_ in (sc or {}).get("adj_add", []):
         pa, pb = crossing(labels, idx[a_], idx[b_])
         if pa is None:
@@ -757,18 +777,21 @@ def draw_art(labels, codes, idx, land, region_of_code, geometry, sc=None) -> Ima
             ux, uy = (pb[0] - pa[0]) / gap, (pb[1] - pa[1]) / gap
             mx, my = (pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2
             pa, pb = (mx - ux * 20, my - uy * 20), (mx + ux * 20, my + uy * 20)
-        n = max(2, int(np.hypot(pb[0] - pa[0], pb[1] - pa[1]) // 7))
-        for i in range(0, n, 2):
-            t0, t1 = i / n, min(1.0, (i + 1) / n)
-            d.line([(pa[0] + (pb[0] - pa[0]) * t0, pa[1] + (pb[1] - pa[1]) * t0),
-                    (pa[0] + (pb[0] - pa[0]) * t1, pa[1] + (pb[1] - pa[1]) * t1)], fill="#3e3528", width=3)
-        for x, y in (pa, pb):
-            d.ellipse([x - 3, y - 3, x + 3, y + 3], fill="#3e3528")
+        straits.append((pa, pb))
+        n = max(2, int(np.hypot(pb[0] - pa[0], pb[1] - pa[1]) // 6))
+        for i in range(n + 1):
+            x, y = pa[0] + (pb[0] - pa[0]) * i / n, pa[1] + (pb[1] - pa[1]) * i / n
+            d.ellipse([x - 3.5, y - 3.5, x + 3.5, y + 3.5], fill="#f4efe4")
+        for i in range(n + 1):
+            x, y = pa[0] + (pb[0] - pa[0]) * i / n, pa[1] + (pb[1] - pa[1]) * i / n
+            d.ellipse([x - 2.2, y - 2.2, x + 2.2, y + 2.2], fill="#3e3528")
 
     # names: largest free spot inside the province, clear of the unit and center markers
     k = geometry["scale"]
     provs = geometry["provinces"]
     occupied = np.zeros((H, W), np.uint8)
+    for pa, pb in straits:  # keep names off the strait markers
+        cv2.line(occupied, (int(pa[0]), int(pa[1])), (int(pb[0]), int(pb[1])), 1, 14)
     texts = []
     order = list(ISLANDS) + [c for c in codes if c not in ISLANDS and c not in SEAS] + list(SEAS)
     for c, (lon, lat, size) in LABEL_AT.items():  # pinned names claim their space first
