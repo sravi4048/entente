@@ -1,6 +1,8 @@
 """Convoys are found when a phase needs them (engine.convoy_routes), not precomputed when a map loads: the engine's
 precompute takes over 1 GB for a Westeros-sized map and OOM-killed the 512 MB server. Order entry offers convoys
 from any coast to any coast; adjudication decides, and an order with no route of fleets is void."""
+import os
+import pickle
 import random
 
 import pytest
@@ -9,26 +11,40 @@ from app import engine
 from app.variants import registry
 
 
-def _expected(m, fleets):
-    """What the engine's own Game._build_list_possible_convoys keeps from the map's precomputed table."""
+def _shipped_table(map_name):
+    """The convoy table diplomacy ships inside the package for one of its own maps (not ~/.cache, which differs
+    from machine to machine)."""
+    from diplomacy import settings
+    from diplomacy.utils import convoy_paths as cp
+
+    with open(cp.INTERNAL_CACHE_PATH, "rb") as f:
+        shipped = pickle.load(f)
+    key = cp._get_cache_key(os.path.join(settings.PACKAGE_DIR, "maps", map_name + ".map"))
+    assert key in shipped, f"diplomacy doesn't ship a convoy table for {map_name}"
+    return shipped[key]
+
+
+def _expected(table, fleets):
+    """What the engine's own Game._build_list_possible_convoys keeps from a precomputed table."""
     return {
         (start, frozenset(path), frozenset(dests))
         for n in range(1, len(fleets) + 1)
-        for start, path, dests in m.convoy_paths.get(n, [])
+        for start, path, dests in table.get(n, [])
         if path <= fleets
     }
 
 
-@pytest.mark.parametrize("map_name,trials", [("standard", 300), ("ancmed", 80), ("modern", 40)])
+# The maps diplomacy 1.2.0 ships tables for (ancmed isn't one: it's computed on first load).
+@pytest.mark.parametrize("map_name,trials", [("standard", 300), ("modern", 60), ("standard_age_of_empires", 60)])
 def test_search_matches_the_engines_shipped_tables(map_name, trials):
+    table = _shipped_table(map_name)
     m = engine.load_map(map_name)
-    assert m.convoy_paths, "the engine ships a table for its own maps"
     seas = sorted(loc.upper() for loc in m.locs if m.area_type(loc) in ("WATER", "PORT"))
     rng = random.Random(map_name)
     for _ in range(trials):
         fleets = set(rng.sample(seas, rng.randint(1, min(14, len(seas)))))
         got = {(s, p, frozenset(d)) for s, p, d in engine.convoy_routes(m, fleets)}
-        assert got == _expected(m, fleets), sorted(fleets)
+        assert got == _expected(table, fleets), sorted(fleets)
 
 
 def test_loading_a_map_never_precomputes_convoys(monkeypatch):
