@@ -139,6 +139,10 @@ def test_full_game(clients):
     assert live["board"]["phase"] == "S1902M"
     assert b.post(f"/api/games/{gid}/sandbox", json={"phase": "S1950M"}).status_code == 400
     assert b.post(f"/api/games/{gid}/sandbox", json={"state": "{not json"}).status_code == 400
+    # request size is bounded
+    assert b.post(f"/api/games/{gid}/sandbox", json={"state": sb["state"], "orders": {"FRANCE": ["A PAR H"] * 61}}).status_code == 422
+    assert b.post(f"/api/games/{gid}/sandbox", json={"state": sb["state"], "orders": {"FRANCE": ["A" * 65]}}).status_code == 422
+    assert b.post(f"/api/games/{gid}/sandbox", json={"state": sb["state"], "orders": {f"P{i}": [] for i in range(41)}}).status_code == 422
     assert a.get(f"/api/games/{gid}").json()["phase"] == "S1902M" and a.get(f"/api/games/{gid}").json()["history"] == ["S1901M", "F1901M"]
 
     # draw by unanimous vote of players

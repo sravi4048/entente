@@ -191,11 +191,13 @@ function OrderGlyph({ o, unitPos, map }: { o: DrawnOrder; unitPos: Map<string, [
   return null;
 }
 
-export const ADJ_STYLE: Record<string, { color: string; label: string }> = {
-  army: { color: "#c0392b", label: "Army only" },
-  fleet: { color: "#1f6fd1", label: "Fleet only" },
+/** Colour plus a light mark pattern on top (dashes / dots / none), so link types stay distinct for colour-blind players. */
+export const ADJ_STYLE: Record<string, { color: string; label: string; marks?: [number, number] }> = {
+  army: { color: "#c0392b", label: "Army only", marks: [6, 6] },
+  fleet: { color: "#1f6fd1", label: "Fleet only", marks: [0.1, 5] },
   both: { color: "#2e8b3e", label: "Army and fleet" },
 };
+export const ADJ_MARK = "#f4efe3";
 const ADJ_ORDER: Record<string, number> = { fleet: 0, army: 1, both: 2 };
 
 function AdjacencyOverlay({ map, adjacency, focus }: { map: MapModel; adjacency: AdjacencyLine[]; focus?: string | null }) {
@@ -212,11 +214,13 @@ function AdjacencyOverlay({ map, adjacency, focus }: { map: MapModel; adjacency:
     return out;
   }, [adjacency, f]);
   const lit = (e: AdjacencyLine) => !f || touches(e);
-  const line = (e: AdjacencyLine, i: number, layer: "case" | "ink") => {
+  const line = (e: AdjacencyLine, i: number, layer: "case" | "ink" | "marks") => {
     const [x1, y1] = map.posOf(e.a);
     const [x2, y2] = map.posOf(e.b);
     const on = lit(e);
     const w = (on && f ? 1.6 : 1) * k;
+    const marks = ADJ_STYLE[e.type]?.marks;
+    if (layer === "marks" && !marks) return null;
     return (
       <line
         key={`${layer}-${i}`}
@@ -224,8 +228,9 @@ function AdjacencyOverlay({ map, adjacency, focus }: { map: MapModel; adjacency:
         y1={y1}
         x2={x2}
         y2={y2}
-        stroke={layer === "case" ? "#15130f" : ADJ_STYLE[e.type]?.color ?? "#333"}
-        strokeWidth={(layer === "case" ? 5 : 2.6) * w}
+        stroke={layer === "case" ? "#15130f" : layer === "marks" ? ADJ_MARK : ADJ_STYLE[e.type]?.color ?? "#333"}
+        strokeWidth={(layer === "case" ? 5 : layer === "marks" ? 1.3 : 2.6) * w}
+        strokeDasharray={layer === "marks" && marks ? `${marks[0] * w} ${marks[1] * w}` : undefined}
         strokeLinecap="round"
         opacity={on ? 1 : 0.12}
       />
@@ -240,8 +245,10 @@ function AdjacencyOverlay({ map, adjacency, focus }: { map: MapModel; adjacency:
       })}
       {edges.map((e, i) => line(e, i, "case"))}
       {edges.map((e, i) => line(e, i, "ink"))}
+      {edges.map((e, i) => line(e, i, "marks"))}
+      {/* Every playable province gets a node; one with no links at all is ringed red, so map reviewers can spot it. */}
       {Object.entries(geo.provinces).map(([id, p]) =>
-        usedProv.has(id) ? (
+        p.type === "shut" ? null : usedProv.has(id) ? (
           <circle
             key={id}
             cx={p.unit[0]}
@@ -252,7 +259,11 @@ function AdjacencyOverlay({ map, adjacency, focus }: { map: MapModel; adjacency:
             strokeWidth={1.8 * k}
             opacity={!f || id === f || neighbours.has(id) ? 1 : 0.35}
           />
-        ) : null,
+        ) : (
+          <circle key={id} cx={p.unit[0]} cy={p.unit[1]} r={7 * k} fill="#f4efe3" stroke="#d7261e" strokeWidth={3 * k}>
+            <title>{`${p.name} has no links`}</title>
+          </circle>
+        ),
       )}
       {Object.entries(geo.coasts).map(([id, c]) =>
         used.has(id) ? (

@@ -216,6 +216,8 @@ export function useOrderEntry(cfg: EntryConfig) {
     highlights,
     hint,
     selectedProv: entry.mode !== "idle" ? prov(entry.loc) : null,
+    /** Would a tap on this province be part of giving an order (rather than free for other uses)? */
+    usesClick: (p: string) => enabled && (entry.mode !== "idle" || locByProv.has(p)),
     selOpts: entry.mode !== "idle" ? parsedOpts(entry.loc) : [],
   };
 }

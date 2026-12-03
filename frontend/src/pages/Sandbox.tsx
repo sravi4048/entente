@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { PowerChip } from "../components/bits";
-import MapView, { ADJ_STYLE, type AdjacencyLine, type DrawnOrder } from "../components/MapView";
+import MapView, { ADJ_MARK, ADJ_STYLE, type AdjacencyLine, type DrawnOrder } from "../components/MapView";
 import { OrderControls, useOrderEntry } from "../orderEntry";
 import { describeOrder, parseOrder, prov, titleCase, type MapModel } from "../orders";
 import type { BoardState } from "../types";
@@ -36,10 +36,20 @@ export function AdjacencyLegend({ focus, locName, onClear }: { focus: string | n
       <strong>Adjacency</strong>
       {Object.entries(ADJ_STYLE).map(([t, st]) => (
         <div key={t} className="adj-row">
-          <span className="adj-swatch" style={{ background: st.color }} />
+          <svg className="adj-swatch" width="30" height="8" aria-hidden>
+            <line x1="1" y1="4" x2="29" y2="4" stroke="#15130f" strokeWidth="5" strokeLinecap="round" />
+            <line x1="1" y1="4" x2="29" y2="4" stroke={st.color} strokeWidth="2.6" strokeLinecap="round" />
+            {st.marks && <line x1="3" y1="4" x2="27" y2="4" stroke={ADJ_MARK} strokeWidth="1.3" strokeLinecap="round" strokeDasharray={st.marks.join(" ")} />}
+          </svg>
           {st.label}
         </div>
       ))}
+      <div className="adj-row">
+        <svg className="adj-swatch" width="30" height="14" aria-hidden>
+          <circle cx="15" cy="7" r="5" fill="#f4efe3" stroke="#d7261e" strokeWidth="2.4" />
+        </svg>
+        No links (map error)
+      </div>
       <div className="adj-row">
         <span className="adj-coast">NC</span>
         Split coast (fleets)
@@ -75,9 +85,15 @@ interface Step {
   orders: Record<string, string[]>;
 }
 
+/** Where a sandbox began: kept apart from `steps`, which is trimmed to the last MAX_STEPS. */
+interface Origin {
+  phase: string;
+  label: string;
+}
+
 interface Saved {
   start: string | null;
-  origin: string;
+  origin: Origin;
   steps: Step[];
   idx: number;
 }
@@ -91,6 +107,13 @@ function loadSaved(gameId: number): Saved | null {
   } catch {
     return null;
   }
+}
+
+/** Same orders for every power, ignoring order and empty lists? */
+function sameOrders(a: Record<string, string[]>, b: Record<string, string[]>) {
+  const norm = (o: Record<string, string[]>) =>
+    JSON.stringify(Object.keys(o).filter((k) => o[k]?.length).sort().map((k) => [k, [...o[k]].sort()]));
+  return norm(a) === norm(b);
 }
 
 const failedFrom = (results: Record<string, string[]> | undefined, unit?: string) => {
@@ -117,12 +140,17 @@ export function SandboxView({ gameId, map, startPhase, myPower, myOrders, adjace
   const [idx, setIdx] = useState(0);
   const [busy, setBusy] = useState(false);
   const [adjFocus, setAdjFocus] = useState<string | null>(null);
+  const [origin, setOrigin] = useState<Origin | null>(null);
+  // Read at call time, so "Start over" uses your real orders as they are now.
+  const mineRef = useRef({ myPower, myOrders });
+  mineRef.current = { myPower, myOrders };
 
   const fresh = useCallback(async () => {
     const snap = await api.post<SandboxSnap>(`/games/${gameId}/sandbox`, { phase: startPhase });
-    const mine = myPower && !startPhase ? myOrders.filter((o) => o !== "WAIVE") : [];
-    return { snap, orders: mine.length ? { [myPower!]: mine } : {} } as Step;
-  }, [gameId, startPhase]); // eslint-disable-line react-hooks/exhaustive-deps
+    const { myPower: power, myOrders: list } = mineRef.current;
+    const mine = power && !startPhase ? list.filter((o) => o !== "WAIVE") : [];
+    return { snap, orders: mine.length ? { [power!]: mine } : {} } as Step;
+  }, [gameId, startPhase]);
 
   // Start (or resume the sandbox saved for this game, if it began from the same board).
   useEffect(() => {
@@ -131,7 +159,8 @@ export function SandboxView({ gameId, map, startPhase, myPower, myOrders, adjace
       .then((first) => {
         if (!live) return;
         const saved = loadSaved(gameId);
-        if (saved && saved.start === startPhase && saved.origin === first.snap.board.phase && saved.steps?.length) {
+        setOrigin({ phase: first.snap.board.phase, label: first.snap.board.phase_label });
+        if (saved && saved.start === startPhase && saved.origin?.phase === first.snap.board.phase && saved.steps?.length) {
           setSteps(saved.steps);
           setIdx(Math.min(saved.idx, saved.steps.length - 1));
         } else {
@@ -146,14 +175,14 @@ export function SandboxView({ gameId, map, startPhase, myPower, myOrders, adjace
   }, [fresh, gameId, startPhase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!steps.length) return;
-    const saved: Saved = { start: startPhase, origin: steps[0].snap.board.phase, steps, idx };
+    if (!steps.length || !origin) return;
+    const saved: Saved = { start: startPhase, origin, steps, idx };
     try {
       localStorage.setItem(storeKey(gameId), JSON.stringify(saved));
     } catch {
       /* storage full: the sandbox still works, it just won't survive a reload */
     }
-  }, [steps, idx, gameId, startPhase]);
+  }, [steps, idx, gameId, startPhase, origin]);
 
   const cur = steps[idx];
   const next = steps[idx + 1];
@@ -172,9 +201,13 @@ export function SandboxView({ gameId, map, startPhase, myPower, myOrders, adjace
   const locName = (l: string) => map.locName(l);
   const describe = (o: string) => describeOrder(o, locName);
 
-  /** Edit this step's orders; any steps already adjudicated after it no longer follow from it. */
+  /** Edit this step's orders. If they really change, steps adjudicated after it no longer follow from it. */
   const editOrders = (fn: (o: Record<string, string[]>) => Record<string, string[]>) => {
-    setSteps((s) => [...s.slice(0, idx), { ...s[idx], orders: fn(s[idx].orders) }]);
+    setSteps((s) => {
+      const orders = fn(s[idx].orders);
+      if (sameOrders(orders, s[idx].orders)) return s;
+      return [...s.slice(0, idx), { ...s[idx], orders }];
+    });
   };
 
   const ctl = useOrderEntry({
@@ -228,7 +261,9 @@ export function SandboxView({ gameId, map, startPhase, myPower, myOrders, adjace
   };
 
   const onProvince = (p: string) => {
-    if (adjacency) setAdjFocus((f) => (f === p ? null : p));
+    // With the overlay on, a tap that isn't part of an order focuses that territory's links;
+    // while ordering, the focus follows the selected unit instead.
+    if (adjacency) setAdjFocus((f) => (ctl.usesClick(p) ? null : f === p ? null : p));
     ctl.onProvince(p);
   };
 
@@ -283,7 +318,7 @@ export function SandboxView({ gameId, map, startPhase, myPower, myOrders, adjace
           board={board}
           orders={drawn}
           highlights={ctl.highlights}
-          selected={ctl.selectedProv ?? (adjacency ? adjFocus : null)}
+          selected={ctl.selectedProv}
           onProvinceClick={onProvince}
           adjacency={adjacency}
           adjFocus={adjacency ? adjFocus ?? ctl.selectedProv : null}
@@ -302,7 +337,7 @@ export function SandboxView({ gameId, map, startPhase, myPower, myOrders, adjace
           </div>
           <p className="muted small" style={{ marginTop: 0 }}>
             Private to you. Nothing here is saved to the game or shown to other players. Started from{" "}
-            {startPhase ? steps[0].snap.board.phase_label : "the live board"}.
+            {startPhase ? origin?.label ?? startPhase : "the live board"}.
           </p>
           {cur.snap.winner && <div className="banner">🏆 {titleCase(cur.snap.winner)} would win here.</div>}
           {next && <p className="small sb-note">This phase has already been adjudicated. Changing an order discards the later phases.</p>}

@@ -1,6 +1,6 @@
 import json
 import secrets
-from typing import Dict, List, Literal, Optional
+from typing import Annotated, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -460,20 +460,23 @@ def game_adjacency(gid: int, user: User = Depends(current_user), db: Session = D
     """Movement links for this game's map, straight from the adjudicator."""
     g = _load_game(db, gid)
     _member(g, user)
-    if g.engine_state:
-        eng = service.load_engine(g)
-    else:
-        try:
-            eng = engine.new_game(registry.engine_map_for_game(db, g))
-        except LookupError:
-            raise HTTPException(404, "Map not found")
-    return engine.adjacency(eng)
+    try:
+        map_name = registry.engine_map_for_game(db, g)
+    except LookupError:
+        raise HTTPException(404, "Map not found")
+    return engine.adjacency(map_name)
+
+
+SandboxOrder = Annotated[str, Field(max_length=64)]
 
 
 class SandboxIn(BaseModel):
     state: Optional[str] = Field(default=None, max_length=400_000)
     phase: Optional[str] = Field(default=None, max_length=12)
-    orders: Dict[str, List[str]] = Field(default_factory=dict)
+    # At most 40 powers, 60 orders each, short strings: bounds the work one request can ask for.
+    orders: Dict[Annotated[str, Field(max_length=40)], Annotated[List[SandboxOrder], Field(max_length=60)]] = Field(
+        default_factory=dict, max_length=40
+    )
 
 
 @router.post("/games/{gid}/sandbox")

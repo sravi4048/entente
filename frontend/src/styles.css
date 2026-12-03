@@ -360,7 +360,7 @@ table.spec td:first-child { white-space: nowrap; width: 1%; }
 .board-tools { display: flex; gap: 6px; margin-left: auto; align-items: center; }
 .adj-legend { position: absolute; left: 12px; top: 60px; z-index: 2; background: rgba(250, 247, 238, 0.95); border: 1px solid #d8ceb6; border-radius: 10px; padding: 8px 12px; font-size: 0.8rem; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 4px; max-width: 220px; }
 .adj-row { display: flex; align-items: center; gap: 8px; }
-.adj-swatch { width: 26px; height: 4px; border-radius: 2px; box-shadow: 0 0 0 1.5px #15130f; }
+.adj-swatch { flex: none; }
 .adj-coast { font-size: 0.62rem; font-weight: 700; color: #1f6fd1; border: 1.5px solid #1f6fd1; border-radius: 4px; padding: 0 4px; background: #f4efe3; }
 .linkish { background: none; border: 0; padding: 0; color: var(--ink); text-decoration: underline; cursor: pointer; font: inherit; }
 .tag.sandbox-tag { background: #e6ecfb; color: #2c4a9a; }

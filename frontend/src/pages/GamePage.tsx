@@ -147,7 +147,9 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
     onError: setError,
   });
   const onProvince = (p: string) => {
-    if (showAdj) setAdjFocus((f) => (f === p ? null : p));
+    // With the overlay on, a tap that isn't part of an order focuses that territory's links;
+    // while ordering, the focus follows the selected unit instead.
+    if (showAdj) setAdjFocus((f) => (ctl.usesClick(p) ? null : f === p ? null : p));
     ctl.onProvince(p);
   };
 
@@ -299,7 +301,7 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
             board={shownBoard}
             orders={drawn}
             highlights={ctl.highlights}
-            selected={ctl.selectedProv ?? (showAdj ? adjFocus : null)}
+            selected={ctl.selectedProv}
             onProvinceClick={onProvince}
             adjacency={showAdj ? adjacency : undefined}
             adjFocus={showAdj ? adjFocus ?? ctl.selectedProv : null}

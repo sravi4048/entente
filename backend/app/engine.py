@@ -155,16 +155,17 @@ def process(game: EngineGame, orders_by_power: Dict[str, List[str]]) -> None:
 _ADJ_CACHE: Dict[str, List[dict]] = {}
 
 
-def adjacency(game: EngineGame) -> List[dict]:
+def adjacency(map_name: str) -> List[dict]:
     """Every link the engine allows a unit to move along: [{a, b, type: army|fleet|both}].
 
     Army links join provinces; fleet links into split-coast provinces end at the coast
     (e.g. SPA/NC), exactly as the adjudicator sees them. Convoy routes are not links.
+    Cached per map; generated maps are content-addressed, so a name never changes meaning.
     """
-    m = game.map
-    key = m.name
+    key = map_name
     if key in _ADJ_CACHE:
         return _ADJ_CACHE[key]
+    m = new_game(map_name).map
     abut = {k.upper(): [n.upper() for n in v] for k, v in m.loc_abut.items()}
     kinds: Dict[tuple, set] = {}
     for loc in sorted(abut):
@@ -215,7 +216,7 @@ def sandbox_process(game: EngineGame, orders_by_power: Dict[str, List[str]]) -> 
     phase = game.get_current_phase()
     accepted = {}
     for p in powers(game):
-        game.set_orders(p, [" ".join(str(o).upper().split()) for o in orders_by_power.get(p, [])][:60])
+        game.set_orders(p, [" ".join(str(o).upper().split()) for o in orders_by_power.get(p, [])[:60]])
         accepted[p] = list(game.get_orders(p))  # illegal orders were dropped by IGNORE_ERRORS
     game.process()
     results = game.result_history.get(phase, {}) if phase in game.result_history else {}
