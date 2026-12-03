@@ -102,6 +102,9 @@ def test_river_fleets_can_sail(built, tmp_path):
     g = Game(map_name=str(path), rules=["NO_DEADLINE", "ALWAYS_WAIT", "IGNORE_ERRORS"])
     po = g.get_all_possible_orders()
     assert "F MAI - HRN" in po["MAI"]
+    # Harrenhal is a Tully home on the river, so Tully may build fleets there (they sail the Trident)
+    assert "HRN" in g.get_centers("TULLY") and "HRN" in g.map.homes["TULLY"]
+    assert g.map.area_type("HRN") == "COAST"
 
 
 @pytest.mark.parametrize("key", KEYS)
