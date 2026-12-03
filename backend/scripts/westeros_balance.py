@@ -332,29 +332,13 @@ def map_text(sc: dict, g: Graph) -> str:
 
 # ------------------------------------------------------------------ greedy bots
 def _engine_setup(path: str) -> None:
-    """Give the engine this map's convoy paths from our own cache, so it never computes them per process
-    or appends every candidate map to ~/.cache/diplomacy/convoy_paths_cache.pkl."""
-    import io
-    import contextlib
-    import pickle
-    import diplomacy.engine.map as dm
-    from diplomacy.utils import convoy_paths as cp
-    if path in dm.CONVOYS_PATH_CACHE:
-        return
-    if not hasattr(cp, "_build_convoy_paths_cache") or not hasattr(dm, "CONVOYS_PATH_CACHE"):
-        # private diplomacy internals (pinned at diplomacy==1.2.0); if a new version drops them, fall back to the
-        # engine's own convoy-path handling: slower, but still correct
-        return
-    pk = path + ".convoys.pkl"
-    if os.path.exists(pk):
-        with open(pk, "rb") as f:
-            dm.CONVOYS_PATH_CACHE[path] = pickle.load(f)
-        return
-    with contextlib.redirect_stdout(io.StringIO()):
-        paths = cp._build_convoy_paths_cache(dm.Map(path, use_cache=False), cp.MAX_CONVOY_LENGTH)
-    with open(pk, "wb") as f:
-        pickle.dump(paths, f)
-    dm.CONVOYS_PATH_CACHE[path] = paths
+    """Use the site's engine wrapper (app/engine.py): it turns off the engine's convoy precompute (minutes and over
+    1 GB per Westeros-sized map) and finds convoys when a phase needs them. Called in every worker process, since
+    spawned workers don't inherit the parent's imports."""
+    backend = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if backend not in sys.path:
+        sys.path.insert(0, backend)
+    import app.engine  # noqa: F401  (importing it applies the patch)
 
 
 def _play(args):
@@ -650,7 +634,7 @@ def simulate(sc: dict, n: int = 100, years: int = 10, tag: str = "sim", allies: 
     if not os.path.exists(path):
         with open(path, "w") as f:
             f.write(text)
-    _engine_setup(path)  # writes the convoy-path pickle the workers load
+    _engine_setup(path)
     with Pool(int(os.environ.get("WESTEROS_PROCS", 5))) as pool:
         res = pool.map(_play, [(path, sc, s, years, allies, bot) for s in range(n)])
     if raw:

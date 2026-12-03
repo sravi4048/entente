@@ -120,9 +120,9 @@ def games_on_changed_maps(db: Session) -> List[Game]:
 
 @lru_cache(maxsize=16)
 def _engine_stats(map_name: str) -> tuple:
-    from diplomacy import Game as EngineGame
+    from .. import engine
 
-    g = EngineGame(map_name=map_name)
+    g = engine.new_game(map_name)
     return int(g.victory[0]), len(g.map.scs), tuple(sorted(g.powers))
 
 

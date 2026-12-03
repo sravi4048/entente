@@ -170,6 +170,7 @@ def serialize_game(game: Game, user_id: int, can_admin: bool = False) -> dict:
         if me and me.power and game.status == "active":
             out["my_orders"] = json.loads(me.orders)
             out["possible_orders"] = engine.possible_orders(eng, me.power)
+            out["convoy"] = engine.convoy_options(eng)
             out["ready"] = me.ready
             out["draw_vote"] = me.draw_vote
         else:

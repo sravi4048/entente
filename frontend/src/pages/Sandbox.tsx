@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { api } from "../api";
 import { PowerChip } from "../components/bits";
 import MapView, { ADJ_MARK, ADJ_STYLE, type AdjacencyLine, type DrawnOrder } from "../components/MapView";
-import { OrderControls, useOrderEntry } from "../orderEntry";
-import { describeOrder, parseOrder, prov, titleCase, type MapModel } from "../orders";
+import { OrderControls, OrderSelect, useOrderEntry } from "../orderEntry";
+import { describeOrder, parseOrder, prov, titleCase, type MapModel, type ConvoyOptions } from "../orders";
 import type { BoardState } from "../types";
 
 // ------------------------------------------------------------------ adjacency
@@ -76,6 +76,7 @@ interface SandboxSnap {
   state: string;
   board: BoardState;
   possible: Record<string, Record<string, string[]>>;
+  convoy?: ConvoyOptions | null;
   winner: string | null;
   last?: { phase: string; phase_label: string; orders: Record<string, string[]>; results: Record<string, string[]> };
 }
@@ -215,6 +216,7 @@ export function SandboxView({ gameId, map, startPhase, myPower, myOrders, adjace
     phaseType,
     resetKey: `${idx}|${board?.phase ?? ""}`,
     po,
+    convoy: cur?.snap.convoy,
     orders: flat,
     commit: (order) => {
       const p = parseOrder(order);
@@ -355,26 +357,41 @@ export function SandboxView({ gameId, map, startPhase, myPower, myOrders, adjace
                   {phaseType === "A" && bc !== 0 && <span className="muted small">{bc > 0 ? `${bc} build${bc > 1 ? "s" : ""}` : `disband ${-bc}`}</span>}
                 </div>
                 <ul className="olist">
-                  {mine.map((o) => (
-                    <li key={o} className={next && failedFrom(next.snap.last?.results, parseOrder(o).unit) ? "sb-failed" : ""}>
-                      <button className="olink" onClick={() => phaseType !== "A" && ctl.setEntry({ mode: "unit", loc: parseOrder(o).loc! })}>
-                        {describe(o)}
-                        {next && failedFrom(next.snap.last?.results, parseOrder(o).unit) && (
-                          <span className="result">{next.snap.last!.results[parseOrder(o).unit!].join(", ")}</span>
-                        )}
-                      </button>
-                      <button className="x" onClick={() => editOrders((x) => ({ ...x, [power]: (x[power] ?? []).filter((y) => y !== o) }))} aria-label="Clear order">
-                        ×
-                      </button>
-                    </li>
-                  ))}
-                  {unordered.map((loc) => (
-                    <li key={loc} className="unset">
-                      <button className="olink" onClick={() => ctl.setEntry({ mode: "unit", loc })}>
-                        {map.unitLabel((opts[loc][0] ?? "").split(" ").slice(0, 2).join(" "))}: {phaseType === "R" ? "disbands" : "holds"}
-                      </button>
-                    </li>
-                  ))}
+                  {phaseType !== "A" &&
+                    Object.keys(opts)
+                      .sort()
+                      .map((loc) => {
+                        const o = mine.find((x) => prov(parseOrder(x).loc ?? "") === prov(loc));
+                        const unit = (opts[loc][0] ?? "").split(" ").slice(0, 2).join(" ");
+                        const failed = !!o && !!next && failedFrom(next.snap.last?.results, unit);
+                        return (
+                          <li key={loc} className={(o ? "" : "unset") + (failed ? " sb-failed" : "")}>
+                            <button className="olink ounit" onClick={() => ctl.setEntry({ mode: "unit", loc })} title="Show on the map">
+                              {map.unitLabel(unit)}
+                            </button>
+                            <OrderSelect
+                              options={ctl.listOpts(loc)}
+                              value={o}
+                              label={`Order for ${map.unitLabel(unit)}`}
+                              disabled={!ctl.enabled}
+                              describe={describe}
+                              emptyLabel={phaseType === "R" ? "No order (disbands)" : "No order (holds)"}
+                              onPick={ctl.commit}
+                              onClear={() => editOrders((x) => ({ ...x, [power]: (x[power] ?? []).filter((y) => y !== o) }))}
+                            />
+                            {failed && <span className="result">{next!.snap.last!.results[unit].join(", ")}</span>}
+                          </li>
+                        );
+                      })}
+                  {phaseType === "A" &&
+                    mine.map((o) => (
+                      <li key={o}>
+                        <span className="olink">{describe(o)}</span>
+                        <button className="x" onClick={() => editOrders((x) => ({ ...x, [power]: (x[power] ?? []).filter((y) => y !== o) }))} aria-label="Clear order">
+                          ×
+                        </button>
+                      </li>
+                    ))}
                   {!mine.length && !unordered.length && <li className="unset"><span className="olink">{phaseType === "A" ? "Tap the map to build or disband." : "Nothing to order."}</span></li>}
                 </ul>
               </div>

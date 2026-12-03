@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { parseOrder, prov, type ParsedOrder } from "./orders";
+import { parseOrder, prov, withConvoys, type ConvoyOptions, type ParsedOrder } from "./orders";
 
 /** The click-to-order state machine, shared by real play (your units) and the sandbox (everyone's). */
 
@@ -18,6 +18,8 @@ export interface EntryConfig {
   resetKey: string;
   /** loc -> legal orders for every unit / build site this entry controls. */
   po: Record<string, string[]>;
+  /** Movement phase: convoys offered from any coast to any coast (adjudication decides). */
+  convoy?: ConvoyOptions | null;
   /** Current orders (flattened across powers in the sandbox). */
   orders: string[];
   /** Store an order, replacing any other order for the same province. */
@@ -54,7 +56,36 @@ export function useOrderEntry(cfg: EntryConfig) {
     return m;
   }, [po]);
 
-  const parsedOpts = useCallback((loc: string): ParsedOrder[] => (po[loc] ?? []).map(parseOrder), [po]);
+  const convoy = cfg.convoy;
+  const optsCache = useMemo(() => new Map<string, ParsedOrder[]>(), [po, convoy]);
+  const listCache = useMemo(() => new Map<string, string[]>(), [po, convoy]);
+  const parsedOpts = useCallback(
+    (loc: string): ParsedOrder[] => {
+      let hit = optsCache.get(loc);
+      if (!hit) optsCache.set(loc, (hit = withConvoys(loc, po[loc] ?? [], convoy).map(parseOrder)));
+      return hit;
+    },
+    [optsCache, po, convoy],
+  );
+  /** For the dropdown: what click-to-order offers, but a fleet only lists convoys of armies next to it (any army
+   * anywhere would be hundreds of lines; clicking still offers them). Nothing here checks for a route. The same
+   * array comes back until the options change, so the dropdowns don't rebuild on every render. */
+  const listOpts = useCallback(
+    (loc: string): string[] => {
+      let hit = listCache.get(loc);
+      if (!hit) {
+        hit = parsedOpts(loc)
+          .filter((o) => {
+            const near = convoy?.near?.[o.unit!];
+            return o.kind !== "C" || !near || near.includes(prov(o.targetLoc!));
+          })
+          .map((o) => o.raw);
+        listCache.set(loc, hit);
+      }
+      return hit;
+    },
+    [listCache, parsedOpts, convoy],
+  );
 
   const orderByProv = useMemo(() => {
     const m = new Map<string, string>();
@@ -219,6 +250,9 @@ export function useOrderEntry(cfg: EntryConfig) {
     /** Would a tap on this province be part of giving an order (rather than free for other uses)? */
     usesClick: (p: string) => enabled && (entry.mode !== "idle" || locByProv.has(p)),
     selOpts: entry.mode !== "idle" ? parsedOpts(entry.loc) : [],
+    listOpts,
+    /** False while order entry is off (history, sandbox open, game not active): the dropdowns follow it. */
+    enabled,
   };
 }
 
@@ -278,5 +312,65 @@ export function OrderControls({ ctl, phaseType, unitLabel }: { ctl: OrderEntry; 
         </div>
       )}
     </>
+  );
+}
+
+const GROUPS: [string, (o: ParsedOrder) => boolean][] = [
+  ["Hold", (o) => o.kind === "H"],
+  ["Move", (o) => (o.kind === "M" && !o.via) || o.kind === "R"],
+  ["Move by convoy", (o) => o.kind === "M" && !!o.via],
+  ["Support", (o) => o.kind === "S"],
+  ["Convoy", (o) => o.kind === "C"],
+  ["Disband", (o) => o.kind === "D"],
+];
+
+/** A unit's order as a dropdown: the same orders click-to-order gives, grouped. */
+export function OrderSelect({
+  options,
+  value,
+  label,
+  disabled,
+  describe,
+  emptyLabel,
+  onPick,
+  onClear,
+}: {
+  options: string[];
+  value?: string;
+  /** Read out by screen readers, e.g. "Order for Army Liverpool". */
+  label: string;
+  disabled?: boolean;
+  describe: (order: string) => string;
+  emptyLabel: string;
+  onPick: (order: string) => void;
+  onClear: () => void;
+}) {
+  const parsed = useMemo(() => {
+    const list = value && !options.includes(value) ? [...options, value] : options;
+    return list.map(parseOrder);
+  }, [options, value]);
+  return (
+    <select
+      className="oselect"
+      aria-label={label}
+      title={value ? describe(value) : emptyLabel}
+      disabled={disabled}
+      value={value ?? ""}
+      onChange={(e) => (e.target.value ? onPick(e.target.value) : onClear())}
+    >
+      <option value="">{emptyLabel}</option>
+      {GROUPS.map(([label, test]) => {
+        const group = parsed.filter(test);
+        return group.length ? (
+          <optgroup key={label} label={label}>
+            {group.map((o) => (
+              <option key={o.raw} value={o.raw}>
+                {describe(o.raw)}
+              </option>
+            ))}
+          </optgroup>
+        ) : null;
+      })}
+    </select>
   );
 }

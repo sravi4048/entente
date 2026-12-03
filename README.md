@@ -125,11 +125,13 @@ Takes a consistent snapshot with SQLite's online backup API on the Fly machine (
 1. Tap a unit. Its legal moves are highlighted, and an action bar shows **Move / Hold / Support / Convoy**.
 2. **Move:** tap a highlighted territory. **Hold:** tap the unit again or press **H**.
 3. **Support:** tap Support (or press S), then the unit you're helping, then its destination. Tap the helped unit itself to support its hold.
-4. **Convoy:** tap Convoy (or press C), then the army, then the destination. Then order the army to move there. It's flagged "by convoy" automatically.
+4. **Convoy:** tap a fleet at sea, then Convoy (or press C), then any army on a coast, then any coastal destination. Then order the army to move there: an army on a coast can pick any other coast ("by convoy"). Whether a chain of fleets actually connects them is only decided when the phase resolves; if none does, both orders are void and the units hold.
 5. **Retreats:** tap a dislodged unit, then a highlighted territory, or tap Disband.
 6. **Builds:** tap a highlighted home center and pick Army or Fleet (and a coast if needed). Use "Waive a build" to skip one. **Disbands:** tap the units to remove.
 
-Orders save as you go and stay private until the phase resolves. The legal options come from the engine itself (`possible_orders`), and the server checks every order again before saving it.
+Every unit also has a dropdown in the Orders tab with the same choices, grouped (a fleet's dropdown lists convoys only for armies next to it; tap the map for any other).
+
+Orders save as you go and stay private until the phase resolves. Moves and supports come from the engine (`possible_orders`); convoys are offered from any coast to any coast and checked only at adjudication. The server checks every order against those choices before saving it. Try a plan in the Sandbox to see whether it works.
 
 ## Known gaps / next steps
 
