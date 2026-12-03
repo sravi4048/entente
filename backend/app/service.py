@@ -4,8 +4,9 @@ import logging
 import random
 import threading
 from collections import defaultdict
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Dict, List, Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -36,10 +37,32 @@ def notify_game(game: Game, event: str = "update") -> None:
     hub.publish(member_ids(game), {"type": "game", "game_id": game.id, "event": event})
 
 
+def _zone(game: Game) -> ZoneInfo:
+    try:
+        return ZoneInfo(game.timezone or "UTC")
+    except (ZoneInfoNotFoundError, ValueError):
+        return ZoneInfo("UTC")
+
+
+def is_weekend(game: Game, at: datetime) -> bool:
+    return at.astimezone(_zone(game)).weekday() >= 5
+
+
+def phase_minutes(game: Game, start: datetime) -> Optional[int]:
+    """Default phase length for a phase starting at `start` (weekday vs weekend schedule)."""
+    if not game.deadline_minutes:
+        return None
+    if game.weekend_deadline_minutes and is_weekend(game, start):
+        return game.weekend_deadline_minutes
+    return game.deadline_minutes
+
+
 def _deadline(game: Game):
-    if game.deadline_minutes:
-        return utcnow() + timedelta(minutes=game.deadline_minutes)
-    return None
+    """Deadline for a phase starting now. Consumes the admin's one-shot override, if any."""
+    now = utcnow()
+    minutes = game.next_deadline_minutes or phase_minutes(game, now)
+    game.next_deadline_minutes = None
+    return now + timedelta(minutes=minutes) if minutes else None
 
 
 def player_for(game: Game, user_id: int) -> Optional[GamePlayer]:
@@ -84,6 +107,9 @@ def serialize_summary(game: Game, user_id: int) -> dict:
         "phase_label": engine.phase_label(game.phase),
         "deadline_at": game.deadline_at,
         "deadline_minutes": game.deadline_minutes,
+        "weekend_deadline_minutes": game.weekend_deadline_minutes,
+        "timezone": game.timezone or "UTC",
+        "next_deadline_minutes": game.next_deadline_minutes,
         "player_count": len(game.players),
         "my_power": me.power if me else None,
         "my_centers": centers,
@@ -103,7 +129,8 @@ def _variant_brief(game: Game) -> dict:
             "victory": ref.victory, "status": ref.status}
 
 
-def serialize_game(game: Game, user_id: int) -> dict:
+def serialize_game(game: Game, user_id: int, can_admin: bool = False) -> dict:
+    can_admin = can_admin or game.creator_id == user_id
     me = player_for(game, user_id)
     out = serialize_summary(game, user_id)
     out.update(
@@ -112,6 +139,7 @@ def serialize_game(game: Game, user_id: int) -> dict:
             "press": game.press,
             "invite_code": game.invite_code if me else None,
             "is_creator": game.creator_id == user_id,
+            "can_admin": can_admin,
             "is_member": me is not None,
             "server_time": utcnow(),
             "powers": game_powers(game),

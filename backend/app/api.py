@@ -1,6 +1,8 @@
 import json
 import secrets
+from datetime import datetime, timedelta, timezone
 from typing import List, Literal, Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -17,7 +19,7 @@ from .auth import (
     hash_password,
 )
 from .config import ANTHROPIC_API_KEY, SIGNUP_CODE, SOURCE_URL
-from .db import Friendship, Game, GameInvite, GamePlayer, Message, User, get_db
+from .db import utcnow, Friendship, Game, GameInvite, GamePlayer, Message, User, get_db
 from .hub import hub
 from .service import user_brief
 from .users import is_admin, me_brief
@@ -176,9 +178,22 @@ def remove_friend(fid: int, user: User = Depends(current_user), db: Session = De
 
 # ==================================================================== games
 
+MAX_PHASE_MINUTES = 60 * 24 * 14
+
+
+def _check_tz(tz: str) -> str:
+    try:
+        ZoneInfo(tz)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise HTTPException(400, f"Unknown time zone: {tz}")
+    return tz
+
+
 class CreateGameIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
-    deadline_minutes: Optional[int] = Field(default=1440, ge=5, le=60 * 24 * 7)
+    deadline_minutes: Optional[int] = Field(default=1440, ge=5, le=MAX_PHASE_MINUTES)
+    weekend_deadline_minutes: Optional[int] = Field(default=None, ge=5, le=MAX_PHASE_MINUTES)
+    timezone: str = Field(default="UTC", max_length=64)
     assignment: Literal["random", "choice"] = "random"
     press: Literal["full", "public", "none"] = "full"
     variant: str = Field(default="classic", max_length=40)
@@ -224,6 +239,8 @@ def create_game(body: CreateGameIn, user: User = Depends(current_user), db: Sess
         assignment=body.assignment,
         press=body.press,
         deadline_minutes=body.deadline_minutes,
+        weekend_deadline_minutes=body.weekend_deadline_minutes if body.deadline_minutes else None,
+        timezone=_check_tz(body.timezone),
     )
     g.players.append(GamePlayer(user_id=user.id))
     db.add(g)
@@ -231,11 +248,69 @@ def create_game(body: CreateGameIn, user: User = Depends(current_user), db: Sess
     return service.serialize_game(g, user.id)
 
 
+class TimerIn(BaseModel):
+    """Game-admin timer controls. Only fields that are sent are applied."""
+    # Current phase: absolute deadline (null = no clock this phase, wait for everyone)…
+    deadline_at: Optional[datetime] = None
+    # …or relative: shift the current deadline by N minutes (negative shortens).
+    extend_minutes: Optional[int] = Field(default=None, ge=-MAX_PHASE_MINUTES, le=MAX_PHASE_MINUTES)
+    # One-shot length for the next phase (null clears the override).
+    next_deadline_minutes: Optional[int] = Field(default=None, ge=5, le=MAX_PHASE_MINUTES)
+    # Defaults for all later phases.
+    deadline_minutes: Optional[int] = Field(default=None, ge=5, le=MAX_PHASE_MINUTES)
+    weekend_deadline_minutes: Optional[int] = Field(default=None, ge=5, le=MAX_PHASE_MINUTES)
+    timezone: Optional[str] = Field(default=None, max_length=64)
+
+
+def _can_admin(db: Session, g: Game, user: User) -> bool:
+    return g.creator_id == user.id or is_admin(db, user)
+
+
+@router.post("/games/{gid}/timer")
+def set_timer(gid: int, body: TimerIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    g = _load_game(db, gid)
+    if not _can_admin(db, g, user):
+        raise HTTPException(403, "Only the game's creator can change the timer")
+    sent = body.model_fields_set
+    with service.game_lock(gid):
+        db.refresh(g)
+        if g.status == "finished":
+            raise HTTPException(400, "This game is over")
+        if "deadline_minutes" in sent:
+            g.deadline_minutes = body.deadline_minutes
+            if not body.deadline_minutes:
+                g.weekend_deadline_minutes = None
+        if "weekend_deadline_minutes" in sent:
+            g.weekend_deadline_minutes = body.weekend_deadline_minutes if g.deadline_minutes else None
+        if "timezone" in sent and body.timezone:
+            g.timezone = _check_tz(body.timezone)
+        if "next_deadline_minutes" in sent:
+            g.next_deadline_minutes = body.next_deadline_minutes
+        if g.status == "active":
+            now = utcnow()
+            if "deadline_at" in sent:
+                d = body.deadline_at
+                if d is not None:
+                    if d.tzinfo is None:
+                        d = d.replace(tzinfo=timezone.utc)
+                    if d < now + timedelta(minutes=1):
+                        raise HTTPException(400, "The deadline must be at least a minute from now")
+                g.deadline_at = d
+            elif body.extend_minutes:
+                d = (g.deadline_at or now) + timedelta(minutes=body.extend_minutes)
+                if d < now + timedelta(minutes=1):
+                    raise HTTPException(400, "That would put the deadline in the past")
+                g.deadline_at = d
+        db.commit()
+    service.notify_game(g, "timer")
+    return service.serialize_game(g, user.id, True)
+
+
 @router.get("/games/{gid}")
 def get_game(gid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     g = _load_game(db, gid)
     _member(g, user)
-    return service.serialize_game(g, user.id)
+    return service.serialize_game(g, user.id, _can_admin(db, g, user))
 
 
 @router.get("/games/code/{code}")

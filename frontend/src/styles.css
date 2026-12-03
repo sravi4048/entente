@@ -355,3 +355,9 @@ table.spec td:first-child { white-space: nowrap; width: 1%; }
 }
 .mapedit > * { min-width: 0; }
 .mapedit .section-head { flex-wrap: wrap; gap: 8px; }
+
+/* ---------- timer modal */
+.timer-modal section { border-top: 1px solid #f0ebe0; padding: 12px 0 4px; }
+.timer-modal h3 { margin: 0 0 8px; font-size: 0.95rem; }
+.timer-modal .row.wrap { flex-wrap: wrap; }
+.timer-modal select { width: 100%; }

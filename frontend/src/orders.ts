@@ -199,9 +199,29 @@ export function mix(hex: string, base: string, amount: number): string {
   return `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }
 
-export function deadlineLabel(minutes: number | null): string {
+/** Phase lengths offered in the create-game and timer menus (minutes). */
+export const PHASE_LENGTHS: { label: string; value: number }[] = [
+  { label: "10 minutes (live game)", value: 10 },
+  { label: "30 minutes", value: 30 },
+  { label: "1 hour", value: 60 },
+  { label: "3 hours", value: 180 },
+  { label: "6 hours", value: 360 },
+  { label: "12 hours", value: 720 },
+  { label: "24 hours", value: 1440 },
+  { label: "36 hours", value: 2160 },
+  { label: "48 hours", value: 2880 },
+  { label: "72 hours", value: 4320 },
+  { label: "1 week", value: 10080 },
+];
+
+export function durationLabel(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 1440 || minutes % 1440) return `${+(minutes / 60).toFixed(1)} hr`;
+  return `${minutes / 1440} day${minutes === 1440 ? "" : "s"}`;
+}
+
+export function deadlineLabel(minutes: number | null, weekend?: number | null): string {
   if (!minutes) return "No deadline";
-  if (minutes < 60) return `${minutes} min phases`;
-  if (minutes < 1440) return `${minutes / 60} hr phases`;
-  return `${minutes / 1440} day phases`;
+  const base = `${durationLabel(minutes)} phases`;
+  return weekend && weekend !== minutes ? `${base} (${durationLabel(weekend)} on weekends)` : base;
 }

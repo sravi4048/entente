@@ -3,20 +3,16 @@ import { api } from "../api";
 import { Countdown, PowerChip, Toast } from "../components/bits";
 import MapView from "../components/MapView";
 import { useLive } from "../live";
-import { deadlineLabel, registerPowers, titleCase, useMap } from "../orders";
+import { deadlineLabel, PHASE_LENGTHS, registerPowers, titleCase, useMap } from "../orders";
 import type { BoardState, FriendsList, GameDetail, GameSummary, Invite, UserBrief, VariantInfo } from "../types";
 
-const DEADLINES: { label: string; value: number | null }[] = [
-  { label: "No clock — resolve when everyone's ready", value: null },
-  { label: "10 minutes (live game)", value: 10 },
-  { label: "30 minutes", value: 30 },
-  { label: "1 hour", value: 60 },
-  { label: "6 hours", value: 360 },
-  { label: "12 hours", value: 720 },
-  { label: "24 hours", value: 1440 },
-  { label: "48 hours", value: 2880 },
-  { label: "72 hours", value: 4320 },
-];
+export const localTimeZone = () => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
+  }
+};
 
 export interface VariantLists {
   builtin: VariantInfo[];
@@ -179,7 +175,7 @@ export default function Lobby({ me, onLogout, pane }: { me: UserBrief; onLogout:
                         <strong>{i.game.name}</strong>
                         <div className="muted small">
                           from {i.inviter.display_name} · {i.game.variant?.name ?? "Classic"} · {i.game.player_count}/{i.game.variant?.players ?? 7} players ·{" "}
-                          {deadlineLabel(i.game.deadline_minutes)}
+                          {deadlineLabel(i.game.deadline_minutes, i.game.weekend_deadline_minutes)}
                         </div>
                       </div>
                       <div className="row gap">
@@ -470,6 +466,7 @@ function CreateGame({ initial, variants, onClose, onError }: { initial: string; 
   const [name, setName] = useState("");
   const [variant, setVariant] = useState(initial);
   const [deadline, setDeadline] = useState<number | null>(1440);
+  const [weekend, setWeekend] = useState<number | null>(null);
   const [assignment, setAssignment] = useState<"random" | "choice">("random");
   const [press, setPress] = useState<"full" | "public" | "none">("full");
   const [busy, setBusy] = useState(false);
@@ -482,6 +479,8 @@ function CreateGame({ initial, variants, onClose, onError }: { initial: string; 
         name: name.trim() || "Untitled game",
         variant,
         deadline_minutes: deadline,
+        weekend_deadline_minutes: deadline ? weekend : null,
+        timezone: localTimeZone(),
         assignment,
         press,
       });
@@ -519,16 +518,33 @@ function CreateGame({ initial, variants, onClose, onError }: { initial: string; 
           {chosen && <small className="muted">{chosen.description}</small>}
         </label>
         <label>
-          Phase length
+          Phase length (weekdays)
           <select value={deadline ?? ""} onChange={(e) => setDeadline(e.target.value ? Number(e.target.value) : null)}>
-            {DEADLINES.map((d) => (
-              <option key={d.label} value={d.value ?? ""}>
+            <option value="">No clock — resolve when everyone's ready</option>
+            {PHASE_LENGTHS.map((d) => (
+              <option key={d.value} value={d.value}>
                 {d.label}
               </option>
             ))}
           </select>
-          <small className="muted">A phase resolves early as soon as everyone marks ready.</small>
         </label>
+        {deadline && (
+          <label>
+            Phase length (weekends)
+            <select value={weekend ?? ""} onChange={(e) => setWeekend(e.target.value ? Number(e.target.value) : null)}>
+              <option value="">Same as weekdays</option>
+              {PHASE_LENGTHS.map((d) => (
+                <option key={d.value} value={d.value}>
+                  {d.label}
+                </option>
+              ))}
+            </select>
+            <small className="muted">
+              Used for phases that start on Saturday or Sunday ({localTimeZone()}). A phase resolves early as soon as everyone marks ready, and
+              you can change the clock any turn from inside the game.
+            </small>
+          </label>
+        )}
         <label>
           Powers
           <select value={assignment} onChange={(e) => setAssignment(e.target.value as "random" | "choice")}>

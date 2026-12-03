@@ -5,6 +5,7 @@ import FormingRoom from "../components/FormingRoom";
 import MapView, { type DrawnOrder } from "../components/MapView";
 import PowersPanel from "../components/PowersPanel";
 import PressPanel from "../components/PressPanel";
+import TimerModal from "../components/TimerModal";
 import { useLive } from "../live";
 import { describeOrder, parseOrder, powerAdj, prov, titleCase, useMap, type ParsedOrder } from "../orders";
 import type { GameDetail, HistoryPhase, Message, UserBrief } from "../types";
@@ -306,7 +307,7 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
   if (game.status === "forming")
     return (
       <div className="page">
-        <TopBar game={game} skew={skew} />
+        <TopBar game={game} skew={skew} onChange={setGame} onError={setError} />
         <FormingRoom game={game} meId={me.id} messages={messages} onChange={setGame} onSend={sendMessage} onError={setError} />
         <Toast text={error} onClose={() => setError(null)} />
       </div>
@@ -374,7 +375,7 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
 
   return (
     <div className="page game">
-      <TopBar game={game} skew={skew} />
+      <TopBar game={game} skew={skew} onChange={setGame} onError={setError} />
       {game.result && (
         <div className="banner">
           {game.result.type === "solo" ? (
@@ -520,7 +521,8 @@ const SEASON: Record<string, string> = { S: "Spring", F: "Fall", W: "Winter" };
 const PTYPE: Record<string, string> = { M: "Movement", R: "Retreats", A: "Adjustments" };
 const labelOf = (h: string) => `${SEASON[h[0]] ?? ""} ${h.slice(1, 5)} ${PTYPE[h[5]] ?? ""}`;
 
-function TopBar({ game, skew }: { game: GameDetail; skew: number }) {
+function TopBar({ game, skew, onChange, onError }: { game: GameDetail; skew: number; onChange: (g: GameDetail) => void; onError: (m: string) => void }) {
+  const [timer, setTimer] = useState(false);
   return (
     <header className="topbar">
       <a href="#/" className="back" aria-label="Back to lobby">
@@ -532,8 +534,14 @@ function TopBar({ game, skew }: { game: GameDetail; skew: number }) {
       </div>
       <div className="right">
         {game.status === "active" && <Countdown deadline={game.deadline_at} skew={skew} />}
+        {game.can_admin && game.status !== "finished" && (
+          <button className="btn ghost small" onClick={() => setTimer(true)} title="Adjust the move timer">
+            Timer
+          </button>
+        )}
         {game.my_power && <PowerChip power={game.my_power} />}
       </div>
+      {timer && <TimerModal game={game} skew={skew} onClose={() => setTimer(false)} onChange={onChange} onError={onError} />}
     </header>
   );
 }

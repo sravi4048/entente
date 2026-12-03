@@ -147,3 +147,51 @@ def test_civil_disorder_and_retreats():
     assert eng.get_current_phase() == "W1901A"
     engine.process(eng, {})
     assert eng.get_current_phase() == "S1902M"
+
+
+def test_timer_controls(clients):
+    from datetime import datetime, timezone
+
+    a, b = clients["alice"], clients["bob"]
+    g = a.post("/api/games", json={"name": "Clock", "deadline_minutes": 1440, "weekend_deadline_minutes": 2880,
+                                    "timezone": "America/New_York"}).json()
+    gid = g["id"]
+    assert g["weekend_deadline_minutes"] == 2880 and g["timezone"] == "America/New_York" and g["can_admin"]
+    assert a.post("/api/games", json={"name": "x", "timezone": "Mars/Base"}).status_code == 400
+    assert b.post(f"/api/games/code/{g['invite_code']}/join").status_code == 200
+    assert b.post(f"/api/games/{gid}/timer", json={"extend_minutes": 60}).status_code == 403
+    assert not b.get(f"/api/games/{gid}").json()["can_admin"]
+
+    # weekday/weekend schedule (Sat 2026-12-05 / Wed 2026-12-02, noon New York)
+    db = SessionLocal()
+    game = db.get(Game, gid)
+    assert service.phase_minutes(game, datetime(2026, 12, 5, 17, tzinfo=timezone.utc)) == 2880
+    assert service.phase_minutes(game, datetime(2026, 12, 2, 17, tzinfo=timezone.utc)) == 1440
+    # Sat 03:00 UTC is still Friday evening in New York
+    assert service.phase_minutes(game, datetime(2026, 12, 5, 3, tzinfo=timezone.utc)) == 1440
+    db.close()
+
+    # start the game, then adjust the current phase
+    assert a.post(f"/api/games/{gid}/start").status_code == 200
+    g = a.get(f"/api/games/{gid}").json()
+    before = datetime.fromisoformat(g["deadline_at"])
+    g = a.post(f"/api/games/{gid}/timer", json={"extend_minutes": 90}).json()
+    assert (datetime.fromisoformat(g["deadline_at"]) - before).total_seconds() == 90 * 60
+    assert a.post(f"/api/games/{gid}/timer", json={"extend_minutes": -10000}).status_code == 400
+    g = a.post(f"/api/games/{gid}/timer", json={"deadline_at": None}).json()
+    assert g["deadline_at"] is None and g["deadline_minutes"] == 1440  # paused this phase only
+
+    # one-shot override for the next phase, then back to the schedule
+    g = a.post(f"/api/games/{gid}/timer", json={"next_deadline_minutes": 30}).json()
+    assert g["next_deadline_minutes"] == 30
+    assert service.process_if_ready(gid, force=True)
+    g = a.get(f"/api/games/{gid}").json()
+    left = datetime.fromisoformat(g["deadline_at"]) - utcnow()
+    assert 25 * 60 < left.total_seconds() <= 30 * 60 and g["next_deadline_minutes"] is None
+    assert service.process_if_ready(gid, force=True)
+    left = datetime.fromisoformat(a.get(f"/api/games/{gid}").json()["deadline_at"]) - utcnow()
+    assert left.total_seconds() > 23 * 3600
+
+    # change defaults mid-game
+    g = a.post(f"/api/games/{gid}/timer", json={"deadline_minutes": 720, "weekend_deadline_minutes": None}).json()
+    assert g["deadline_minutes"] == 720 and g["weekend_deadline_minutes"] is None
