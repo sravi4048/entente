@@ -388,4 +388,7 @@ table.spec td:first-child { white-space: nowrap; width: 1%; }
 .btn.ghost.danger { color: #a3261c; }
 .btn.ghost.danger:hover { background: #fbeceb; }
 .topbar .btn.ghost.danger { color: #ff9b8f; }
+.btn.danger:not(.ghost) { background: #b3261e; border-color: #b3261e; color: #fff; }
+.btn.danger:not(.ghost):hover:not(:disabled) { background: #93201a; }
+.btn.danger:disabled { opacity: 0.45; cursor: not-allowed; }
 .topbar .btn.ghost.danger:hover { background: rgba(255, 120, 105, 0.14); }
