@@ -26,6 +26,7 @@ cd frontend && npx tsc -b && npm run build                              # FastAP
 fly deploy                                                              # see README for secrets
 ```
 Always run `pytest -q` and `npx tsc -b` before deploying.
+CI (`.github/workflows/ci.yml`) runs the same checks on every push to `main` and every PR; it does not deploy.
 
 ## Design decisions to keep
 - **Single instance only.** WebSocket fan-out (`hub.py`) and the deadline scheduler run in-process. Fly machine must stay always-on (`auto_stop_machines = "off"`).
