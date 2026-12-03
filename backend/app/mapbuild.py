@@ -707,6 +707,9 @@ def engine_check(map_path: str, res: Result) -> None:
     from diplomacy.engine.map import Map
 
     try:
+        from . import engine  # loads one map at a time (an upload's first load computes convoy paths)
+
+        engine.ensure_map(map_path)
         m = Map(map_path)
         if m.error:
             res.errors += [f"Engine: {e}" for e in m.error]

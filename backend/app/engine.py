@@ -4,10 +4,12 @@ Everything that touches the rules engine lives here so the rest of the app
 only deals with plain JSON-able data.
 """
 import json
+import threading
 from collections import OrderedDict
 from typing import Dict, List, Optional
 
 from diplomacy import Game as EngineGame
+from diplomacy.engine import map as engine_map
 from diplomacy.utils.export import from_saved_game_format, to_saved_game_format
 
 CLASSIC_POWERS = ["AUSTRIA", "ENGLAND", "FRANCE", "GERMANY", "ITALY", "RUSSIA", "TURKEY"]
@@ -27,7 +29,50 @@ def phase_label(name: Optional[str]) -> str:
     return f"{SEASONS[name[0]]} {year} {PHASE_TYPES.get(name[5], '')}".strip()
 
 
+# ---- loading maps
+# The first time the engine loads a map it computes the map's convoy paths with a pool of worker processes
+# (one per CPU; over 1 GB for a Westeros-sized map) and saves them under $HOME/.cache. The Docker build bakes
+# every built-in's paths into the image (bake_convoy_cache), so on the server only an uploaded map computes,
+# once, with $HOME on the data volume; first loads go one at a time so two can't stack up.
+_MAP_LOCK = threading.Lock()
+
+
+def ensure_map(map_name: str) -> None:
+    """Load a map into the engine's cache, one map at a time. Cheap once loaded."""
+    if map_name in engine_map.MAP_CACHE:
+        return
+    with _MAP_LOCK:
+        if map_name not in engine_map.MAP_CACHE:
+            engine_map.Map(map_name)
+
+
+def bake_convoy_cache(map_names: List[str]) -> int:
+    """Docker build step: load each map once and store its convoy paths in the engine's internal cache, which
+    ships inside the image, so the live server never computes them. Returns how many maps were added."""
+    import os
+    import pickle
+
+    from diplomacy.utils import convoy_paths as cp
+
+    for name in map_names:
+        ensure_map(name)  # computes into the external cache ($HOME/.cache) if the map isn't cached yet
+    if not os.path.exists(cp.EXTERNAL_CACHE_PATH):
+        return 0
+    with open(cp.EXTERNAL_CACHE_PATH, "rb") as f:
+        external = pickle.load(f)
+    with open(cp.INTERNAL_CACHE_PATH, "rb") as f:
+        internal = pickle.load(f)
+    if external.get("__version__") != internal.get("__version__"):
+        raise RuntimeError("convoy cache versions differ")
+    added = {k: v for k, v in external.items() if k != "__version__" and k not in internal}
+    internal.update(added)
+    with open(cp.INTERNAL_CACHE_PATH, "wb") as f:
+        pickle.dump(internal, f)
+    return len(added)
+
+
 def new_game(map_name: str = "standard") -> EngineGame:
+    ensure_map(map_name)
     return EngineGame(map_name=map_name, rules=list(RULES))
 
 
@@ -35,6 +80,7 @@ def load(state_json: str, map_name: Optional[str] = None) -> EngineGame:
     data = json.loads(state_json)
     if map_name:
         data["map"] = map_name  # generated maps live at a content-addressed path that may move
+    ensure_map(data.get("map") or "standard")
     return from_saved_game_format(data)
 
 
@@ -196,7 +242,7 @@ def sandbox_from(game: EngineGame, phase: Optional[str] = None) -> EngineGame:
         if phase not in game.state_history:
             raise ValueError("No such phase")
         data = game.get_phase_from_history(phase)
-        fresh = EngineGame(map_name=game.map_name, rules=list(RULES))
+        fresh = new_game(game.map_name)
         fresh.set_phase_data(data)
         return _trim(fresh)
     return _trim(load(dump(game), game.map_name))
@@ -208,6 +254,7 @@ def sandbox_load(state_json: str, map_name: str) -> EngineGame:
         raise ValueError("Bad sandbox state")
     data["map"] = map_name  # never trust the client's map or rules
     data["rules"] = list(RULES)
+    ensure_map(map_name)
     return from_saved_game_format(data)
 
 
