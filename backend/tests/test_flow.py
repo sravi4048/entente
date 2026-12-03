@@ -260,3 +260,21 @@ def test_routeless_convoy_is_void_in_a_real_game(clients):
     assert "A LVP - NWY VIA" in h["orders"]["ENGLAND"] and h["results"]["A LVP"] == ["void"]
     assert h["results"]["F LON"] == []
     assert "A LVP" in a.get(f"/api/games/{gid}").json()["board"]["units"]["ENGLAND"]  # it held
+
+
+def test_admin_deletes_a_game_in_progress(clients):
+    a, b = clients["alice"], clients["bob"]
+    assert a.get("/api/me").json()["is_admin"] and not b.get("/api/me").json()["is_admin"]
+    g = b.post("/api/games", json={"name": "Doomed", "deadline_minutes": 60, "assignment": "choice"}).json()
+    gid = g["id"]
+    assert a.post(f"/api/games/code/{g['invite_code']}/join").status_code == 200
+    assert b.post(f"/api/games/{gid}/start").status_code == 200
+    assert b.post(f"/api/games/{gid}/messages", json={"to": "GLOBAL", "body": "hello"}).status_code == 200
+    assert b.delete(f"/api/games/{gid}").status_code == 403  # the creator isn't a site admin
+    assert a.delete(f"/api/games/{gid}").json() == {"deleted": True}
+    assert b.get(f"/api/games/{gid}").status_code == 404
+    assert a.delete(f"/api/games/{gid}").status_code == 404
+    db = SessionLocal()
+    from app.db import GamePlayer, Message
+    assert not db.query(GamePlayer).filter_by(game_id=gid).count() and not db.query(Message).filter_by(game_id=gid).count()
+    db.close()

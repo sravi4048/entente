@@ -385,3 +385,7 @@ table.spec td:first-child { white-space: nowrap; width: 1%; }
 .timer-modal h3 { margin: 0 0 8px; font-size: 0.95rem; }
 .timer-modal .row.wrap { flex-wrap: wrap; }
 .timer-modal select { width: 100%; }
+.btn.ghost.danger { color: #a3261c; }
+.btn.ghost.danger:hover { background: #fbeceb; }
+.topbar .btn.ghost.danger { color: #ff9b8f; }
+.topbar .btn.ghost.danger:hover { background: rgba(255, 120, 105, 0.14); }

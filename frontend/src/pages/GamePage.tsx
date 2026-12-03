@@ -173,7 +173,7 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
   if (game.status === "forming")
     return (
       <div className="page">
-        <TopBar game={game} skew={skew} onChange={setGame} onError={setError} />
+        <TopBar game={game} skew={skew} isAdmin={!!me.is_admin} onChange={setGame} onError={setError} />
         <FormingRoom game={game} meId={me.id} messages={messages} onChange={setGame} onSend={sendMessage} onError={setError} />
         <Toast text={error} onClose={() => setError(null)} />
       </div>
@@ -237,7 +237,7 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
 
   return (
     <div className="page game">
-      <TopBar game={game} skew={skew} onChange={setGame} onError={setError} />
+      <TopBar game={game} skew={skew} isAdmin={!!me.is_admin} onChange={setGame} onError={setError} />
       {map?.geo.notice && <div className="banner">{map.geo.notice}</div>}
       {game.result && (
         <div className="banner">
@@ -394,8 +394,30 @@ const SEASON: Record<string, string> = { S: "Spring", F: "Fall", W: "Winter" };
 const PTYPE: Record<string, string> = { M: "Movement", R: "Retreats", A: "Adjustments" };
 const labelOf = (h: string) => `${SEASON[h[0]] ?? ""} ${h.slice(1, 5)} ${PTYPE[h[5]] ?? ""}`;
 
-function TopBar({ game, skew, onChange, onError }: { game: GameDetail; skew: number; onChange: (g: GameDetail) => void; onError: (m: string) => void }) {
+function TopBar({
+  game,
+  skew,
+  isAdmin,
+  onChange,
+  onError,
+}: {
+  game: GameDetail;
+  skew: number;
+  isAdmin: boolean;
+  onChange: (g: GameDetail) => void;
+  onError: (m: string) => void;
+}) {
   const [timer, setTimer] = useState(false);
+  const deleteGame = async () => {
+    const stage = game.status === "forming" ? "" : game.status === "active" ? " It's in progress." : " It's finished.";
+    if (!confirm(`Delete "${game.name}" for every player?${stage} Its orders, press and history are gone for good.`)) return;
+    try {
+      await api.del(`/games/${game.id}`);
+      location.hash = "#/";
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  };
   return (
     <header className="topbar">
       <a href="#/" className="back" aria-label="Back to lobby">
@@ -410,6 +432,11 @@ function TopBar({ game, skew, onChange, onError }: { game: GameDetail; skew: num
         {game.can_admin && game.status !== "finished" && (
           <button className="btn ghost small" onClick={() => setTimer(true)} title="Adjust the move timer">
             Timer
+          </button>
+        )}
+        {isAdmin && (
+          <button className="btn ghost small danger" onClick={deleteGame} title="Site admins: delete this game for everyone">
+            Delete game
           </button>
         )}
         {game.my_power && <PowerChip power={game.my_power} />}
