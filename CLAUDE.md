@@ -10,9 +10,12 @@ Owner: Shravan (admin account; approves uploaded maps).
   - `app/api.py` — auth, friends, games, orders, press. `app/variants_api.py` — map upload/review/AI.
   - `app/mapbuild.py` — uploaded map (mask PNG + spec) → engine `.map` text + render geometry + report.
   - `app/variants/` — `registry.py` (built-in + uploaded variants), `mapgeom.py` (SVG → mask), `ai_rules.py`.
-  - `app/maps/<slug>/` — one folder per variant, named by its slug; every one deploys automatically. Two kinds:
-    engine built-ins (`classic`, `ancmed`, `modern`: `variant.json` + `geometry.json`, regenerate with
-    `scripts/build_builtin_maps.py`) and maps built like an upload (`spec.yaml` + `map.png` + `mask.png`, seeded by `app/seed.py`).
+  - `app/maps/<slug>/` — built-in variants, one folder each, named by its slug; all live without review. Two kinds:
+    engine maps (`classic`, `ancmed`, `modern`: `variant.json` + `geometry.json`, regenerate with
+    `scripts/build_builtin_maps.py`) and maps built like an upload (`spec.yaml` + `mask.png` [+ `map.png`]). The Docker
+    build prebuilds those (`python -m app.variants.registry` → `backend/prebuilt/`, gitignored) because building a big
+    map peaks around 600 MB and the VM has 512 MB; at runtime they're only read. Locally they build on first use and
+    cache under `DATA_DIR/maps/`.
   - `app/examples/toy-islands/` — the upload template the guide links to, not a variant (regenerate with `scripts/make_example_map.py`).
   - `app/maps/westeros-<scenario>/` — Westeros (298-7p, 298-8p, 298-9p, adwd-9p), all one geometry.
     Geometry: `scripts/make_westeros_map.py` (cached in `scripts/.westeros_cache/`). Game layers (homes, units,
@@ -48,11 +51,10 @@ CI (`.github/workflows/ci.yml`) runs the same checks on every push to `main` and
 - **No AI during play.** `ai_rules.py` only proposes map changes at review time; a human applies them. Adjudication stays deterministic.
 - **Games snapshot custom maps** (`games.map_text`, `games.geometry_json`) at start, so editing/unpublishing a variant never breaks a running game. Generated `.map` files are content-addressed under `DATA_DIR/maps/`.
 - Orders are private until the phase resolves; press is revealed to everyone when a game ends.
-- **Maps in code deploy automatically** (`app/seed.py`): every `app/maps/<slug>/spec.yaml` folder is built like an upload
-  and stored as an approved variant under the folder name, owned by the admin, at startup (or when the first account
-  signs up). To add a map, add a folder; spec `slug` (if set) must match the folder name. It's rebuilt only when its
-  repo files change; an admin's unpublish sticks; deleting one on the site brings it back on restart; a slug already
-  taken by someone's upload is skipped with an error in the log.
+- **Maps in code are built-ins.** Add a folder under `app/maps/` and merge: no upload, no review, no database row.
+  The folder name is the slug (a spec `slug`, if set, must match); a folder that doesn't build fails the Docker build.
+  Games on them snapshot `map_text`/`geometry_json` like uploads, so editing the folder can't break a running game.
+  Maps people upload on the site still go through review (`variants` table).
 - **Adjacency overlay** (`GET /games/{id}/adjacency`) is derived from the game's engine map (`engine.adjacency`), so every variant, uploaded ones included, gets it automatically.
 - **Sandbox** (`POST /games/{id}/sandbox`) is stateless: the client holds a one-phase engine snapshot and sends it back with orders; the server forces map + rules and saves nothing.
 - Auth is deliberately light: username/password + optional `SIGNUP_CODE`. Admin = `ADMIN_USERNAMES` or the first account.

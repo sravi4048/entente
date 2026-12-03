@@ -1,4 +1,5 @@
 """Map variants: browse, upload (SVG or PNG + mask), review, AI rule interpretation."""
+import hashlib
 import json
 import logging
 import re
@@ -215,7 +216,7 @@ def variant_map(slug: str, user: User = Depends(current_user), db: Session = Dep
     if not ref:
         raise HTTPException(404, "Map not found")
     if ref.builtin:
-        return registry.builtin_geometry(slug)
+        return registry.with_image_url(registry.builtin_geometry(slug), slug)
     v = _get(db, slug)
     if not _can_view(db, v, user):
         raise HTTPException(404, "Map not found")
@@ -242,6 +243,15 @@ def variant_start(slug: str, user: User = Depends(current_user), db: Session = D
 
 @router.get("/variants/{slug}/image")
 def variant_image(slug: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    art = registry.builtin_art(slug)
+    if art:
+        data, media = art
+        return Response(data, media_type=media, headers={
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, max-age=300",
+            "ETag": f'"{slug}-{hashlib.sha1(data).hexdigest()[:12]}"',
+        })
     v = _get(db, slug)
     if not v.image:
         raise HTTPException(404, "This map has no artwork")

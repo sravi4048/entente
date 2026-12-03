@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -7,13 +8,14 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-from . import seed, service
+from . import service
 from .api import router
 from .variants_api import router as variants_router
 from .auth import COOKIE_NAME, user_from_token
 from .config import SCHEDULER_INTERVAL_SECONDS, STATIC_DIR
 from .db import SessionLocal, init_db
 from .hub import hub
+from .variants import registry
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("entente")
@@ -33,7 +35,8 @@ async def deadline_loop() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    await run_in_threadpool(seed.seed_on_startup, SessionLocal)
+    # build the maps in app/maps/ in the background, so the health check passes while they build
+    threading.Thread(target=registry.warm, name="build-maps", daemon=True).start()
     hub.bind(asyncio.get_running_loop())
     task = asyncio.create_task(deadline_loop())
     yield

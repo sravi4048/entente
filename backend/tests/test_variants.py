@@ -11,6 +11,7 @@ from app.main import app
 from app.variants import ai_rules
 
 EX = Path(__file__).resolve().parent.parent / "app" / "examples" / "toy-islands"
+MAPS = Path(__file__).resolve().parent.parent / "app" / "maps"
 
 
 def client_for(name: str) -> TestClient:
@@ -42,7 +43,7 @@ def files_png(spec_text=None):
 
 def test_builtin_variants_listed(users):
     v = users["carol"].get("/api/variants").json()
-    assert [b["slug"] for b in v["builtin"]] == ["classic", "ancmed", "modern"]
+    assert [b["slug"] for b in v["builtin"]][:3] == ["classic", "ancmed", "modern"]
     anc = next(b for b in v["builtin"] if b["slug"] == "ancmed")
     assert anc["players"] == 5 and anc["victory"] == 18
     geo = users["carol"].get("/api/variants/modern/map").json()
@@ -193,61 +194,94 @@ def test_multiple_signup_codes(monkeypatch):
     assert reg("frank", "pope-francis's-devil") == 200
 
 
-def test_westeros_scenarios_ship_as_separate_variants(users):
-    """The Westeros scenarios are seeded as four approved variants; seeding again is a no-op, an admin's
-    unpublish survives a refresh, and a user's own upload of one gets a fresh slug."""
-    from app import seed
+def test_westeros_scenarios_are_builtin(users):
+    """Maps added in code (app/maps/<slug>/spec.yaml) are built-ins: listed for everyone without review,
+    with art, playable, snapshotted into games; a user's own upload of the same files gets a fresh slug."""
     from app.db import SessionLocal, Variant
 
-    maps = EX.parent.parent / "maps"
     want = {
         "westeros-298-7p": "Westeros (298 AC · seven kingdoms)",
         "westeros-298-8p": "Westeros (298 AC · eight kingdoms)",
         "westeros-298-9p": "Westeros (298 AC · nine kingdoms)",
         "westeros-adwd-9p": "Westeros (300 AC · A Dance with Dragons)",
     }
-    a, c = users["alice"], users["carol"]
-    approved = {v["slug"]: v["name"] for v in c.get("/api/variants").json()["approved"]}
-    assert {k: approved.get(k) for k in want} == want
-    g = c.post("/api/games", json={"name": "Seven", "variant": "westeros-298-7p", "deadline_minutes": None})
-    assert g.status_code == 200, g.text
-
+    a, b, c = users["alice"], users["bob"], users["carol"]
+    v = c.get("/api/variants").json()
+    builtin = {x["slug"]: x for x in v["builtin"]}
+    assert {k: builtin[k]["name"] for k in want} == want
+    assert builtin["westeros-298-7p"]["players"] == 7 and builtin["westeros-298-7p"]["status"] == "builtin"
+    assert not {x["slug"] for x in v["approved"] + v["queue"]} & set(want)
     db = SessionLocal()
     try:
-        assert seed.seed_variants(db) == []  # nothing changed in the repo
-        a.post("/api/variants/westeros-298-8p/review", json={"action": "unpublish"})
-        v = db.query(Variant).filter_by(slug="westeros-298-8p").one()
-        v.spec_json = "{}"  # pretend the repo's spec moved on
-        db.commit()
-        assert seed.seed_variants(db) == ["westeros-298-8p"]
-        db.refresh(v)
-        assert v.status == "pending" and v.name == want["westeros-298-8p"]
+        assert db.query(Variant).filter(Variant.slug.in_(want)).count() == 0  # nothing in the database
     finally:
         db.close()
 
-    d = maps / "westeros-298-7p"
+    geo = c.get("/api/variants/westeros-298-7p/map").json()
+    assert geo["style"] == "image" and geo["image"] == "/api/variants/westeros-298-7p/image"
+    img = c.get(geo["image"])
+    assert img.status_code == 200 and img.headers["content-type"] == "image/png" and img.content[:4] == b"\x89PNG"
+    assert c.post("/api/variants/westeros-298-7p/review", json={"action": "unpublish"}).status_code == 403
+
+    g = a.post("/api/games", json={"name": "Seven", "variant": "westeros-298-7p", "deadline_minutes": None}).json()
+    b.post(f"/api/games/code/{g['invite_code']}/join")
+    g = a.post(f"/api/games/{g['id']}/start").json()
+    assert g["status"] == "active" and g["phase"] == "S0298M" and len(g["powers"]) == 7
+    assert a.get(f"/api/games/{g['id']}/map").json()["image"] == "/api/variants/westeros-298-7p/image"
+    from app.db import Game
+    db = SessionLocal()
+    try:
+        assert db.get(Game, g["id"]).map_text  # snapshotted, so editing the folder can't break the game
+    finally:
+        db.close()
+
+    d = MAPS / "westeros-298-7p"
     r = c.post("/api/variants", files={"spec_file": ("spec.yaml", (d / "spec.yaml").read_bytes(), "text/yaml"),
                                        "image": ("map.png", (d / "map.png").read_bytes(), "image/png"),
                                        "mask": ("mask.png", (d / "mask.png").read_bytes(), "image/png")})
-    assert r.status_code == 200 and r.json()["slug"] == "westeros-298-7p-2"
+    assert r.status_code == 200 and r.json()["slug"] == "westeros-298-7p-2" and r.json()["status"] == "pending"
 
 
-def test_every_map_folder_deploys(users):
+def test_every_map_folder_is_builtin(users):
     """app/maps/<slug>/ is either an engine built-in (variant.json) or a map built like an upload (spec.yaml),
-    and every spec.yaml folder is seeded under its folder name."""
-    from app import seed
-    from app.db import SessionLocal, Variant
+    and every folder builds and is listed under its folder name."""
     from app.variants.registry import MAPS_DIR, builtin_slugs
 
     folders = sorted(p for p in MAPS_DIR.iterdir() if p.is_dir() and not p.name.startswith(("_", ".")))
     kinds = {p.name: ((p / "variant.json").exists(), (p / "spec.yaml").exists()) for p in folders}
     assert all(a != b for a, b in kinds.values()), f"each folder needs exactly one of variant.json / spec.yaml: {kinds}"
-    assert builtin_slugs() == ["classic", "ancmed", "modern"]
-    for p in seed.seed_dirs():
-        assert yaml.safe_load((p / "spec.yaml").read_text()).get("slug", p.name) == p.name
-    db = SessionLocal()
-    try:
-        have = {v.slug: v.status for v in db.query(Variant).all()}
-    finally:
-        db.close()
-    assert {p.name for p in seed.seed_dirs()} <= set(have)
+    for p in folders:
+        if (p / "spec.yaml").exists():
+            assert yaml.safe_load((p / "spec.yaml").read_text()).get("slug", p.name) == p.name
+    assert builtin_slugs()[:3] == ["classic", "ancmed", "modern"]
+    assert set(builtin_slugs()) == set(kinds), "a map folder failed to build (see the log)"
+    assert {b["slug"] for b in users["carol"].get("/api/variants").json()["builtin"]} == set(kinds)
+    # built spec.yaml maps are cached on disk, so a restart reads them back instead of rebuilding
+    from app.config import MAPS_CACHE_DIR
+    from app.variants import registry
+    spec_maps = [k for k, (_, is_spec) in kinds.items() if is_spec]
+    assert all(list(MAPS_CACHE_DIR.glob(f"built-{k}-*.json")) or list(registry.PREBUILT_DIR.glob(f"built-{k}-*.json"))
+               for k in spec_maps)
+    before = registry._spec_build("westeros-298-7p")
+    registry._spec_build.cache_clear()
+    after = registry._spec_build("westeros-298-7p")
+    assert after["map_text"] == before["map_text"] and after["geometry"] == before["geometry"]
+
+
+def test_prebuild_fails_on_a_broken_map(tmp_path, monkeypatch):
+    """The Docker build's prebuild step builds every spec.yaml folder and names the ones that don't build,
+    so a broken map fails the deploy instead of vanishing from the site."""
+    import shutil
+
+    from app.variants import registry
+
+    maps = tmp_path / "maps"
+    shutil.copytree(EX, maps / "toy-islands")
+    shutil.copytree(EX, maps / "bad-map")
+    spec = yaml.safe_load((maps / "bad-map" / "spec.yaml").read_text())
+    spec["slug"] = "something-else"
+    (maps / "bad-map" / "spec.yaml").write_text(yaml.safe_dump(spec))
+    monkeypatch.setattr(registry, "MAPS_DIR", maps)
+    out = tmp_path / "prebuilt"
+    assert registry.prebuild(out) == ["bad-map"]
+    assert [p.name.split("-")[1] for p in out.glob("built-*.json")] == ["toy"]

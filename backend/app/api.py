@@ -2,12 +2,12 @@ import json
 import secrets
 from typing import Annotated, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Response
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from . import engine, seed, service
+from . import engine, service
 from .auth import (
     USERNAME_RE,
     check_password,
@@ -17,7 +17,7 @@ from .auth import (
     hash_password,
 )
 from .config import ANTHROPIC_API_KEY, SIGNUP_CODE, SOURCE_URL
-from .db import Friendship, Game, GameInvite, GamePlayer, Message, SessionLocal, User, get_db
+from .db import Friendship, Game, GameInvite, GamePlayer, Message, User, get_db
 from .hub import hub
 from .service import user_brief
 from .users import is_admin, me_brief
@@ -46,7 +46,7 @@ def config():
 
 
 @router.post("/auth/register")
-def register(body: RegisterIn, response: Response, background: BackgroundTasks, db: Session = Depends(get_db)):
+def register(body: RegisterIn, response: Response, db: Session = Depends(get_db)):
     # SIGNUP_CODE may list several comma-separated codes; any one works (case-insensitive).
     codes = {c.strip().lower() for c in SIGNUP_CODE.split(",") if c.strip()}
     if codes and (body.invite_code or "").strip().lower() not in codes:
@@ -64,8 +64,6 @@ def register(body: RegisterIn, response: Response, background: BackgroundTasks, 
     db.add(user)
     db.commit()
     create_session(db, user, response)
-    if seed.first_user_created(db):  # the shipped maps need an owner, so they wait for the first account
-        background.add_task(seed.seed_on_startup, SessionLocal)
     return me_brief(db, user)
 
 
