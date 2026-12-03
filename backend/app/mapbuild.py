@@ -610,10 +610,22 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
     res.map_text = "\n".join(lines) + "\n"
 
     # ---- report adjacency list + geometry
-    inner = {}
+    # Each province's pixels, cropped to its bounding box: a full-size mask per province would hold the whole
+    # image once per province (~360 MB for a 1373x2400 map with 109 provinces) when the crops total a few MB.
+    # Pixels outside the box aren't the province, so outlines and distances computed on a crop are unchanged.
+    rows = np.zeros((len(provs) + 1, h), dtype=bool)  # rows[i, y]: label i appears in row y
+    cols = np.zeros((len(provs) + 1, w), dtype=bool)
+    rows[labels, np.arange(h)[:, None]] = True
+    cols[labels, np.arange(w)[None, :]] = True
+    box: Dict[str, Tuple[int, int, int, int]] = {}
+    inner: Dict[str, np.ndarray] = {}
     for p in provs:
-        mask = labels == idx_of[p["code"]]
-        inner[p["code"]] = mask
+        i = idx_of[p["code"]]
+        ry, rx = np.flatnonzero(rows[i]), np.flatnonzero(cols[i])
+        y0, y1, x0, x1 = int(ry[0]), int(ry[-1]) + 1, int(rx[0]), int(rx[-1]) + 1
+        box[p["code"]] = (y0, y1, x0, x1)
+        inner[p["code"]] = labels[y0:y1, x0:x1] == i
+    del rows, cols
     land_r = [interior_points(inner[p["code"]], 1, 1)[0][2] for p in provs if p["type"] != "sea"]
     med = float(np.median(land_r)) if land_r else 30.0
     scale = max(0.25, min(1.2, med / 48.0))
@@ -621,10 +633,8 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
 
     geo_provs, coasts_geo, labels_geo, decor = {}, {}, [], []
     for p in provs:
-        mask = inner[p["code"]]
-        ys, xs = np.nonzero(mask)
-        y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
-        sub = mask[y0:y1, x0:x1]
+        y0, y1, x0, x1 = box[p["code"]]
+        sub = inner[p["code"]]
         d = contour_path(sub, int(x0), int(y0))
         pts = interior_points(sub, 3, unit_r * 2.0)
         ux, uy, _ = pts[0]

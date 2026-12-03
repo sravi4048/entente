@@ -16,8 +16,8 @@ Owner: Shravan (admin account; approves uploaded maps).
     folder's own `engine.map` (`"map_file"`, with victory and supply_centers).
   - `map_sources/<slug>/` — editable sources for the `engine.map` kind (`spec.yaml` + `mask.png`, plus previews). Not
     shipped; the site never reads them. After editing, `python scripts/export_map.py map_sources/<slug>` rewrites
-    `app/maps/<slug>/` (same build as uploads; it refuses to write a map with errors). Building a big map peaks around
-    600 MB, more than the 512 MB VM, which is one more reason it happens offline.
+    `app/maps/<slug>/` (same build as uploads; it refuses to write a map with errors). A Westeros-sized build peaks
+    around 200 MB, mostly in `label_mask`; keep per-province work on bounding-box crops, never full-size masks.
   - `app/examples/toy-islands/` — the upload template the guide links to, not a variant (regenerate with `scripts/make_example_map.py`).
   - `app/maps/westeros-<scenario>/` — Westeros (298-7p, 298-8p, 298-9p, adwd-9p), all one geometry.
     Geometry: `scripts/make_westeros_map.py`, which writes both `map_sources/westeros-*/` and `app/maps/westeros-*/`
