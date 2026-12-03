@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,7 +14,15 @@ from sqlalchemy.orm import Session
 from ..config import MAPS_CACHE_DIR
 from ..db import Game, Variant
 
-BUILTIN_DIR = Path(__file__).resolve().parent.parent / "maps"
+# Built-in variants: one folder per variant, named by its slug, all live on the site without review. Each holds
+# finished data, read as is (nothing is built at runtime):
+#   variant.json     name, description; either "map" (a map the rules engine ships: classic, ancmed, modern) or
+#                    "map_file" (an engine .map in the folder) with victory, supply_centers and optional rules
+#   geometry.json    what the browser draws
+#   map.png          optional art (geometry "style": "image")
+# scripts/export_map.py writes the map_file kind from sources in backend/map_sources/<slug>/.
+# Maps people upload on the site live in the variants table instead and go through review.
+MAPS_DIR = Path(__file__).resolve().parent.parent / "maps"
 DEFAULT_SLUG = "classic"
 
 
@@ -32,6 +40,7 @@ class VariantRef:
     author: Optional[dict] = None
     rules_text: str = ""
     db_id: Optional[int] = None
+    map_text: Optional[str] = None  # the .map text, for uploads and map_file built-ins; games snapshot it
 
     def brief(self) -> dict:
         return {
@@ -49,14 +58,64 @@ class VariantRef:
         }
 
 
+_ART = {"map.png": "image/png", "map.jpg": "image/jpeg", "map.svg": "image/svg+xml"}
+
+
 @lru_cache(maxsize=1)
 def _builtin_meta() -> Dict[str, dict]:
-    return json.loads((BUILTIN_DIR / "builtin.json").read_text())
+    metas = [(p.parent.name, json.loads(p.read_text())) for p in MAPS_DIR.glob("*/variant.json")]
+    return dict(sorted(metas, key=lambda sm: (sm[1].get("order", 100), sm[0])))
 
 
-@lru_cache(maxsize=16)
+@lru_cache(maxsize=None)
 def builtin_geometry(slug: str) -> dict:
-    return json.loads((BUILTIN_DIR / f"{slug}.json").read_text())
+    return json.loads((MAPS_DIR / slug / "geometry.json").read_text())
+
+
+@lru_cache(maxsize=None)
+def _builtin_map_text(slug: str) -> str:
+    return (MAPS_DIR / slug / _builtin_meta()[slug]["map_file"]).read_text()
+
+
+@lru_cache(maxsize=None)
+def builtin_art(slug: str) -> Optional[Tuple[bytes, str, str]]:
+    """(bytes, media type, ETag) of a built-in's map image, if it has one. Read once per process."""
+    if slug not in _builtin_meta():
+        return None
+    for name, media in _ART.items():
+        if (MAPS_DIR / slug / name).exists():
+            data = (MAPS_DIR / slug / name).read_bytes()
+            return data, media, f'"{slug}-{hashlib.sha1(data).hexdigest()[:12]}"'
+    return None
+
+
+# What has to match for a game's saved map to line up with a built-in's current art.
+_LAYOUT_KEYS = ("width", "height", "provinces", "coasts", "decor")
+MAP_CHANGED_NOTICE = ("This map was updated after the game started. The game keeps the map it started with, drawn "
+                      "here without the artwork, which no longer lines up with it.")
+
+
+def layout_changed(old: dict, new: dict) -> bool:
+    return any(old.get(k) != new.get(k) for k in _LAYOUT_KEYS)
+
+
+def _art_lines_up(db: Session, geo: dict, slug: str) -> bool:
+    """Whether the art served at /variants/<slug>/image still matches a game's saved geometry."""
+    meta = _builtin_meta().get(slug)
+    if meta is not None:
+        return "map_file" not in meta or not layout_changed(geo, builtin_geometry(slug))
+    # an upload keeps its own art; a built-in whose folder was removed has none left
+    return db.execute(select(Variant.id).where(Variant.slug == slug)).first() is not None
+
+
+def games_on_changed_maps(db: Session) -> List[Game]:
+    """Running games whose built-in map has changed since they started (their art no longer lines up)."""
+    out = []
+    for g in db.execute(select(Game).where(Game.status == "active", Game.geometry_json.is_not(None))).scalars():
+        geo = json.loads(g.geometry_json)
+        if geo.get("style") == "image" and not _art_lines_up(db, geo, g.variant or DEFAULT_SLUG):
+            out.append(g)
+    return out
 
 
 @lru_cache(maxsize=16)
@@ -83,6 +142,13 @@ def _builtin(slug: str) -> Optional[VariantRef]:
     meta = _builtin_meta().get(slug)
     if not meta:
         return None
+    if "map_file" in meta:  # an engine map in the folder; games snapshot it, like uploads
+        text = _builtin_map_text(slug)
+        return VariantRef(
+            slug=slug, name=meta["name"], description=meta["description"], builtin=True, status="builtin",
+            engine_map=ensure_map_file(text), powers=builtin_geometry(slug)["powers"], victory=int(meta["victory"]),
+            supply_centers=int(meta["supply_centers"]), rules_text=meta.get("rules", ""), map_text=text,
+        )
     geo = builtin_geometry(slug)
     victory, scs, _ = _engine_stats(meta["map"])
     return VariantRef(
@@ -101,7 +167,7 @@ def _custom(v: Variant) -> VariantRef:
         victory=int(report.get("stats", {}).get("victory") or 0),
         supply_centers=int(report.get("stats", {}).get("supply_centers") or 0),
         author={"id": v.author.id, "username": v.author.username, "display_name": v.author.display_name},
-        rules_text=spec.get("rules", ""), db_id=v.id,
+        rules_text=spec.get("rules", ""), db_id=v.id, map_text=v.map_text,
     )
 
 
@@ -127,6 +193,8 @@ def can_play(ref: VariantRef, user_id: int, is_admin: bool) -> bool:
 def geometry_for_game(db: Session, game: Game) -> Optional[dict]:
     if game.geometry_json:
         geo = json.loads(game.geometry_json)
+        if geo.get("style") == "image" and not _art_lines_up(db, geo, game.variant or DEFAULT_SLUG):
+            geo = {**geo, "style": "flat", "notice": MAP_CHANGED_NOTICE}
     else:
         ref = resolve(db, game.variant or DEFAULT_SLUG)
         if not ref:
@@ -166,3 +234,4 @@ def list_all(db: Session, user_id: int, is_admin: bool) -> Dict[str, list]:
         if is_admin and v.status == "pending":
             queue.append(b)
     return {"builtin": builtin, "approved": approved, "mine": mine, "queue": queue}
+

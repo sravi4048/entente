@@ -1,0 +1,9 @@
+{
+  "name": "Westeros (298 AC · eight kingdoms)",
+  "description": "The Seven Kingdoms in 298 AC with House Tully holding the Riverlands. The Crownlands and the Iron Throne at King's Landing start neutral. 8 players, 44 centers, 23 to win.",
+  "map_file": "engine.map",
+  "victory": 23,
+  "supply_centers": 44,
+  "rules": "Standard Diplomacy rules. Impassable: Beyond the Wall, Skagos, the Mountains of the Moon and the Red Mountains. The Vale is entered overland only through the Bloody Gate, the North only through Moat Cailin, and Dorne only through the Prince's Pass and the Boneway.\n\nMap geography derived from the GOT-Inspired-Map GIS data compiled by cadaei, theMountainGoat and Tear (github.com/mapbox/GOT-Inspired-Map), based on the books by George R. R. Martin. Licensed CC BY-NC-SA 3.0 (creativecommons.org/licenses/by-nc-sa/3.0/); province borders and game data added.",
+  "source_sha1": "13e18b3129d4963c"
+}

@@ -1,6 +1,6 @@
 """Build render geometry for the built-in variants from the engine's bundled SVGs.
 
-Writes backend/app/maps/<slug>.json for: classic, ancmed, modern.
+Writes backend/app/maps/<slug>/geometry.json and variant.json for: classic, ancmed, modern.
 
 Usage:  python scripts/build_builtin_maps.py
 """
@@ -184,16 +184,17 @@ def build(slug, cfg):
 
 
 def main():
-    os.makedirs(OUT_DIR, exist_ok=True)
-    meta = {}
-    for slug, cfg in VARIANTS.items():
+    for order, (slug, cfg) in enumerate(VARIANTS.items(), 1):
+        out = os.path.join(OUT_DIR, slug)
+        os.makedirs(out, exist_ok=True)
         geo = build(slug, cfg)
-        with open(os.path.join(OUT_DIR, f"{slug}.json"), "w") as f:
+        with open(os.path.join(out, "geometry.json"), "w") as f:
             json.dump(geo, f, separators=(",", ":"))
-        meta[slug] = {"map": cfg["map"], "name": cfg["name"], "description": cfg["description"]}
+        meta = {"map": cfg["map"], "name": cfg["name"], "description": cfg["description"], "order": order}
+        with open(os.path.join(out, "variant.json"), "w") as f:
+            json.dump(meta, f, indent=2)
+            f.write("\n")
         print(f"{slug}: {len(geo['provinces'])} provinces, {len(geo['coasts'])} coasts, scale {geo['scale']}")
-    with open(os.path.join(OUT_DIR, "builtin.json"), "w") as f:
-        json.dump(meta, f, indent=2)
 
 
 if __name__ == "__main__":

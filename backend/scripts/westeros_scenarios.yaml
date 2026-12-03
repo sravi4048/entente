@@ -1,0 +1,235 @@
+# Game layers for the Westeros map (see westeros_scenarios.py). Edited by hand or by
+# `westeros_balance.py --apply`; regenerate the upload files with make_westeros_map.py.
+# Careful: here `homes` = centers owned at the start and `builds` = build sites. The upload spec.yaml
+# uses `homes` for build sites and `centers` for starting centers.
+298-7p:
+  title: WESTEROS
+  year: 298
+  subtitle: 298 AC
+  variant_name: "298 AC \xB7 seven kingdoms"
+  blurb: The Seven Kingdoms in 298 AC. Stark, Greyjoy, Lannister, Arryn, Tyrell, Baratheon and Martell fight over a neutral
+    Riverlands and Crownlands, with the Iron Throne at King's Landing.
+  powers:
+  - name: STARK
+    adjective: Stark
+    color: '#7d8a96'
+    homes: [WIN, WHI, DEE, MOA]
+    units: [A WIN, A DEE, F WHI, A MOA]
+  - name: GREYJOY
+    adjective: Greyjoy
+    color: '#2b2b2b'
+    homes: [PYK, WYK, HAL]
+    units: [F PYK, F WYK, A HAL]
+  - name: LANNISTER
+    adjective: Lannister
+    color: '#b52a2a'
+    homes: [ROC, LAN, GOL, ASM]
+    units: [A ROC, A GOL, F LAN, A ASM]
+  - name: ARRYN
+    adjective: Arryn
+    color: '#3a7cc4'
+    homes: [EYR, RUN, GTN]
+    units: [A EYR, F RUN, F GTN]
+  - name: TYRELL
+    adjective: Tyrell
+    color: '#4a9a3f'
+    homes: [HIG, OLD, BIT, ASF]
+    units: [A HIG, A BIT, F OLD, A ASF]
+  - name: BARATHEON
+    adjective: Baratheon
+    color: '#e6b830'
+    homes: [STO, DRA, BRO, CWR]
+    units: [F STO, F DRA, A BRO]
+  - name: MARTELL
+    adjective: Martell
+    color: '#e07b39'
+    homes: [SUN, YRO, STA]
+    units: [F SUN, A YRO, A STA]
+  neutrals: [DRE, ORK, RIV, MAI, ARB, TAR, STE, FMK, FAI, HRN, KIN, GOD, BEA, FLI, GOG, WAY]
+  adj_add: []
+  adj_remove: []
+298-8p:
+  title: WESTEROS
+  year: 298
+  subtitle: "298 AC \xB7 eight kingdoms"
+  blurb: The Seven Kingdoms in 298 AC with House Tully holding the Riverlands. The Crownlands and the Iron Throne at King's
+    Landing start neutral.
+  powers:
+  - name: STARK
+    adjective: Stark
+    color: '#7d8a96'
+    homes: [WIN, WHI, DEE]
+    units: [A WIN, A DEE, F WHI]
+  - name: GREYJOY
+    adjective: Greyjoy
+    color: '#2b2b2b'
+    homes: [PYK, WYK, HAL]
+    units: [F PYK, A HAL, F WYK]
+  - name: LANNISTER
+    adjective: Lannister
+    color: '#b52a2a'
+    homes: [ROC, LAN, ASM, GOL]
+    units: [A ROC, F LAN, A ASM, A GOL]
+  - name: TULLY
+    adjective: Tully
+    color: '#3f6f8f'
+    homes: [RIV, SEG, HRN, TWI]
+    units: [A RIV, F SEG, A HRN, A TWI, F MAI]
+  - name: ARRYN
+    adjective: Arryn
+    color: '#3a7cc4'
+    homes: [EYR, RUN, GTN]
+    units: [A EYR, F RUN, F GTN]
+  - name: TYRELL
+    adjective: Tyrell
+    color: '#4a9a3f'
+    homes: [HIG, OLD, BIT, ASF]
+    units: [A HIG, A BIT, F OLD, A ASF]
+  - name: BARATHEON
+    adjective: Baratheon
+    color: '#e6b830'
+    homes: [STO, DRA, BRO, CWR]
+    units: [F STO, F DRA, A BRO, A CWR]
+  - name: MARTELL
+    adjective: Martell
+    color: '#e07b39'
+    homes: [SUN, YRO, STA]
+    units: [F SUN, A YRO, A STA]
+  neutrals: [DRE, ORK, STE, NEC, FAI, KIN, NIG, GOD, DUS, BLG, STY, GOG, WAY, CRG, BEA, FLI]
+  adj_add:
+  - [ORK, WYK, both]
+  adj_remove: []
+  rivers: [trident]
+298-9p:
+  title: WESTEROS
+  year: 298
+  subtitle: "298 AC \xB7 nine kingdoms"
+  blurb: The Seven Kingdoms in 298 AC with House Tully holding the Riverlands and the crown holding King's Landing and the
+    Crownlands.
+  powers:
+  - name: STARK
+    adjective: Stark
+    color: '#7d8a96'
+    homes: [WIN, WHI, DEE]
+    units: [A WIN, A DEE, F WHI]
+  - name: GREYJOY
+    adjective: Greyjoy
+    color: '#2b2b2b'
+    homes: [PYK, WYK, HAL]
+    units: [F PYK, F WYK, A HAL]
+  - name: LANNISTER
+    adjective: Lannister
+    color: '#b52a2a'
+    homes: [ROC, LAN, GOL, ASM]
+    units: [A ROC, A GOL, F LAN, A ASM, F CRG]
+  - name: TULLY
+    adjective: Tully
+    color: '#3f6f8f'
+    homes: [RIV, SEG, HRN, STY]
+    units: [A RIV, F SEG, A HRN, A STY]
+  - name: ARRYN
+    adjective: Arryn
+    color: '#3a7cc4'
+    homes: [EYR, RUN, GTN]
+    units: [A EYR, F RUN, F GTN]
+  - name: CROWN
+    adjective: Crown
+    color: '#6b2a4a'
+    homes: [KIN, DUS, ROS, DRA]
+    units: [F KIN, A DUS, A ROS, F DRA]
+  - name: TYRELL
+    adjective: Tyrell
+    color: '#4a9a3f'
+    homes: [HIG, OLD, BIT, GOG]
+    units: [A HIG, A BIT, F OLD, A GOG]
+  - name: BARATHEON
+    adjective: Baratheon
+    color: '#e6b830'
+    homes: [STO, BRO, CWR, TAR]
+    units: [F STO, A BRO, A CWR, F TAR]
+  - name: MARTELL
+    adjective: Martell
+    color: '#e07b39'
+    homes: [SUN, YRO, STA]
+    units: [F SUN, A YRO, A STA]
+  neutrals: [DRE, ORK, MAI, STE, NEC, FAI, NIG, GOD, TWI, HHM, CRG, CRK, FIN, DDN]
+  adj_add:
+  - [ORK, WYK, both]
+  adj_remove: []
+adwd-9p:
+  title: WESTEROS
+  year: 300
+  subtitle: "300 AC \xB7 A Dance with Dragons"
+  blurb: Westeros in 300 AC. Stannis holds the Wall and Dragonstone, the Boltons the North, Euron the Iron Islands and Deepwood
+    Motte, Young Griff has landed in the Stormlands and the Brotherhood Without Banners haunts the Riverlands.
+  powers:
+  - name: STANNIS
+    adjective: Stannis
+    color: '#e6b830'
+    homes: [CBL, EWS, DRA, STW]
+    units: [F EWS, F DRA, A STW]
+    builds: [CBL, EWS, DRA, STW, STO]
+  - name: BOLTON
+    adjective: Bolton
+    color: '#a06a78'
+    homes: [WIN, DRE, MOA, WHI]
+    units: [A WIN, A DRE, A MOA, A WHI]
+    builds: [WIN, DRE, MOA, WHI, BRW]
+  - name: EURON
+    adjective: Euron
+    color: '#2b2b2b'
+    homes: [PYK, WYK, DEE]
+    units: [F PYK, F WYK, A DEE, F SHD]
+    builds: [PYK, WYK, HAL]
+  - name: LANNISTER
+    adjective: Lannister
+    color: '#b52a2a'
+    homes: [ROC, LAN, KIN, GOL]
+    units: [A ROC, F LAN, A KIN, A RIV, A GOL]
+    builds: [ROC, LAN, KIN, GOL, WAY]
+  - name: BROTHERHOOD
+    adjective: Brotherhood
+    color: '#6b5a2a'
+    homes: [STY, FMK, HRN]
+    units: [A STY, A FMK, A HRN, A MAI]
+    builds: [STY, FMK, HRN, MAI, SEG, RIV]
+  - name: VALE
+    adjective: Vale
+    color: '#3a7cc4'
+    homes: [EYR, RUN, GTN]
+    units: [A EYR, F RUN, F GTN]
+  - name: REACH
+    adjective: Reach
+    color: '#4a9a3f'
+    homes: [HIG, OLD, BIT, ARB]
+    units: [A HIG, A BIT, F ARB]
+  - name: GRIFF
+    adjective: Griff
+    color: '#2f8f8f'
+    homes: [STO, CWR, TAR]
+    units: [A STO, A CWR, F TAR]
+    builds: [STO, CWR, TAR, KIN, DRA]
+  - name: DORNE
+    adjective: Dorne
+    color: '#e07b39'
+    homes: [SUN, YRO, STA]
+    units: [F SUN, A YRO, A STA]
+  neutrals: [TWI, BRW, SEG, MAI, FAI, DUS, BRO, SUM, GOD, STE, HHM, HAL, WAY, RIV, TUM]
+  adj_add: []
+  adj_remove: []
+  keep_neutral: []
+  keep_home: {DEE: EURON, DRA: STANNIS, STW: STANNIS}
+  rivers: []
+  coasts:
+    GOD:
+      NC: [SOD, YRO, GHO]
+      SC: [ESU, SUN, VAI]
+    MIS:
+      NC: [SHB, STO, CWR]
+      SC: [SOD, SHB, CWR, STH]
+    DUS:
+      NC: [BOC, MAI, CRK]
+      SC: [BLA, KIN, CRK]
+    TWI:
+      WC: [IRB, SEG, NEC]
+      EC: [BTE, NEC]

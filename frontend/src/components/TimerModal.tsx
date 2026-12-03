@@ -77,19 +77,19 @@ export default function TimerModal({ game, skew, onClose, onChange, onError }: P
             </p>
             <div className="row wrap">
               {NUDGES.filter((n) => current || n.minutes > 0).map((n) => (
-                <button key={n.label} className="btn small" disabled={busy} onClick={() => send({ extend_minutes: n.minutes })}>
+                <button key={n.label} className="btn small" disabled={busy} onClick={() => send({ extend_minutes: n.minutes, phase: game.phase })}>
                   {current ? n.label : n.label.replace("+", "")}
                 </button>
               ))}
               {current && (
-                <button className="btn small ghost" disabled={busy} onClick={() => send({ deadline_at: null })}>
+                <button className="btn small ghost" disabled={busy} onClick={() => send({ deadline_at: null, phase: game.phase })}>
                   Stop clock
                 </button>
               )}
             </div>
             <div className="row wrap" style={{ marginTop: 10 }}>
               <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} style={{ flex: 1, minWidth: 190 }} />
-              <button className="btn small" disabled={busy || !at} onClick={() => send({ deadline_at: new Date(at).toISOString() })}>
+              <button className="btn small" disabled={busy || !at} onClick={() => send({ deadline_at: new Date(at).toISOString(), phase: game.phase })}>
                 Set deadline
               </button>
             </div>

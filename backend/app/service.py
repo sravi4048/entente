@@ -191,6 +191,10 @@ def start_game(db: Session, game: Game) -> None:
         game.map_text = v.map_text
         game.geometry_json = v.geometry_json
         eng = engine.new_game(registry.ensure_map_file(v.map_text))
+    elif ref.map_text:  # a built-in with its own engine.map: snapshot it too, since a later deploy may change it
+        game.map_text = ref.map_text
+        game.geometry_json = json.dumps(registry.builtin_geometry(ref.slug))
+        eng = engine.new_game(registry.ensure_map_file(ref.map_text))
     else:
         eng = engine.new_game(ref.engine_map)
     all_powers = engine.powers(eng)
@@ -220,7 +224,7 @@ def _humans_needing_orders(game: Game, eng) -> List[GamePlayer]:
     return [p for p in game.players if p.power and engine.needs_orders(eng, p.power)]
 
 
-def process_if_ready(game_id: int, force: bool = False) -> bool:
+def process_if_ready(game_id: int, force: bool = False, only_if_due: bool = False) -> bool:
     """Adjudicate the current phase if everyone is ready (or `force`, i.e. deadline hit).
 
     Opens its own DB session and holds the per-game lock so concurrent
@@ -234,6 +238,10 @@ def process_if_ready(game_id: int, force: bool = False) -> bool:
                 q = q.with_for_update()
             game = db.execute(q).scalar_one_or_none()
             if not game or game.status != "active" or not game.engine_state:
+                return False
+            # The scheduler listed this game a moment ago; the admin may have moved or
+            # stopped the clock since, so check the deadline again under the lock.
+            if only_if_due and (game.deadline_at is None or game.deadline_at > utcnow()):
                 return False
             eng = load_engine(game)
             waiting = _humans_needing_orders(game, eng)

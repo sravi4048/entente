@@ -84,6 +84,14 @@ def normalize_spec(raw: dict, res: Result) -> dict:
     }
     if not spec["name"]:
         e.append("Give the map a name.")
+    if raw.get("slug") not in (None, ""):
+        # optional: the variant's URL id (e.g. westeros-298-7p), so related maps get stable, distinct ids;
+        # default = derived from the name. The server still adds -2, -3... if it's taken.
+        slug = str(raw["slug"]).strip().lower()
+        if re.fullmatch(r"[a-z0-9][a-z0-9-]{1,28}[a-z0-9]", slug):
+            spec["slug"] = slug
+        else:
+            e.append(f"slug must be 3-30 lowercase letters, digits or dashes, not starting or ending with a dash; got {json.dumps(raw['slug'])}.")
     if not isinstance(spec["start_year"], int) or not (1 <= spec["start_year"] <= 9999):
         e.append("start_year must be a whole number between 1 and 9999.")
         spec["start_year"] = 1901
@@ -171,8 +179,11 @@ def normalize_spec(raw: dict, res: Result) -> dict:
             color = DEFAULT_COLORS[i % len(DEFAULT_COLORS)]
         homes = [str(h).strip().upper() for h in pw.get("homes") or []]
         units = [" ".join(str(u).strip().upper().split()) for u in pw.get("units") or []]
-        spec["powers"].append({"name": name, "adjective": adj[:20], "color": "#" + color.lstrip("#").lower(),
-                               "homes": homes, "units": units})
+        entry = {"name": name, "adjective": adj[:20], "color": "#" + color.lstrip("#").lower(),
+                 "homes": homes, "units": units}
+        if pw.get("centers") is not None:  # optional: centers owned at the start, when they differ from the homes
+            entry["centers"] = [str(c).strip().upper() for c in pw["centers"]]
+        spec["powers"].append(entry)
     if not (2 <= len(spec["powers"]) <= 20):
         e.append("A map needs between 2 and 20 powers.")
 
@@ -371,11 +382,15 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
         raw_edges[(ca, cb)] = pix
 
     # derive coast vs land
+    river_only: set = set()  # inland coasts reached by fleets only through added (river) links
     for p in provs:
         if p["type"] == "sea":
             continue
         touches_sea = any(n in seas for n in neighbours[p["code"]])
-        if p["type"] == "coast" and not touches_sea:
+        river = any(p["code"] in (a.split("/")[0], b.split("/")[0]) and k != "army" for a, b, k in spec["adjacency"]["add"])
+        if p["type"] == "coast" and river and not touches_sea:
+            river_only.add(p["code"])
+        if p["type"] == "coast" and not touches_sea and not river:
             res.warnings.append(f"{p['code']} is marked coast but touches no sea; fleets can't use it.")
         p["type"] = "coast" if touches_sea or p["type"] == "coast" else "land"
         if p["coasts"] and not touches_sea:
@@ -387,7 +402,7 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
     def put(x: str, y: str, kind: str):
         rel[tuple(sorted((x, y)))] = kind
 
-    coast_of_sea: Dict[str, Dict[str, str]] = {}  # province -> sea -> coast loc
+    coast_of_sea: Dict[str, Dict[str, List[str]]] = {}  # province -> sea -> coast locs (a sea may wash two coasts)
     for p in provs:
         for c in p["coasts"]:
             for s in c["seas"]:
@@ -395,7 +410,7 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
                     res.errors.append(f"{p['code']} coast {c['name']}: {s} isn't a sea province.")
                 elif s not in neighbours[p["code"]]:
                     res.warnings.append(f"{p['code']} coast {c['name']}: {s} doesn't border {p['code']} in the mask.")
-                coast_of_sea.setdefault(p["code"], {})[s] = f"{p['code']}/{c['name']}"
+                coast_of_sea.setdefault(p["code"], {}).setdefault(s, []).append(f"{p['code']}/{c['name']}")
     for code, mapping in coast_of_sea.items():
         for s in neighbours[code] & seas:
             if s not in mapping:
@@ -408,8 +423,7 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
         elif "sea" in (ta, tb):
             sea, land = (ca, cb) if ta == "sea" else (cb, ca)
             if land in coast_of_sea:
-                loc = coast_of_sea[land].get(sea)
-                if loc:
+                for loc in coast_of_sea[land].get(sea, []):
                     put(sea, loc, "fleet")
             else:
                 put(sea, land, "fleet")
@@ -417,8 +431,8 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
             shared = seas_touching(pix) & neighbours[ca] & neighbours[cb]
             put(ca, cb, "army")
             if shared:
-                la = {coast_of_sea[ca][s] for s in shared if s in coast_of_sea.get(ca, {})} if ca in coast_of_sea else {ca}
-                lb = {coast_of_sea[cb][s] for s in shared if s in coast_of_sea.get(cb, {})} if cb in coast_of_sea else {cb}
+                la = {x for s in shared for x in coast_of_sea[ca].get(s, [])} if ca in coast_of_sea else {ca}
+                lb = {x for s in shared for x in coast_of_sea[cb].get(s, [])} if cb in coast_of_sea else {cb}
                 if ca not in coast_of_sea and cb not in coast_of_sea:
                     put(ca, cb, "both")
                 else:
@@ -471,22 +485,39 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
 
     # ---- powers, homes, units
     scs = [p["code"] for p in provs if p["sc"]]
-    homes_owner: Dict[str, str] = {}
+    # homes = build sites; centers (optional, default = homes) = centers owned at the start. Two powers may
+    # share a home (both can build there while they hold it), but a center starts with at most one owner.
+    homes_owner: Dict[str, str] = {}  # starting owner of each center
     occupied = set()
     for pw in spec["powers"]:
         if not pw["homes"]:
             res.errors.append(f"{pw['name']} needs at least one home supply center.")
-        for hcode in pw["homes"]:
-            if hcode not in by_code:
-                res.errors.append(f"{pw['name']}: home {hcode} isn't a province.")
-            elif not by_code[hcode]["sc"]:
-                res.errors.append(f"{pw['name']}: home {hcode} must be a supply center (set \"sc\": true).")
-            elif hcode in homes_owner:
-                res.errors.append(f"{hcode} is a home center of both {homes_owner[hcode]} and {pw['name']}.")
-            else:
+        if "centers" in pw and not pw["centers"]:
+            res.errors.append(f"{pw['name']} needs at least one starting center (or leave out \"centers\" to start owning its homes).")
+        for what, codes_ in (("home", pw["homes"]), ("center", pw.get("centers", []))):
+            for hcode in sorted({c for c in codes_ if codes_.count(c) > 1}):
+                res.errors.append(f"{pw['name']} lists {what} {hcode} twice.")
+            for hcode in dict.fromkeys(codes_):
+                if hcode not in by_code:
+                    res.errors.append(f"{pw['name']}: {what} {hcode} isn't a province.")
+                elif not by_code[hcode]["sc"]:
+                    res.errors.append(f"{pw['name']}: {what} {hcode} must be a supply center (set \"sc\": true).")
+        for hcode in dict.fromkeys(pw.get("centers", pw["homes"])):
+            if hcode in homes_owner:
+                res.errors.append(f"{hcode} is a starting center of both {homes_owner[hcode]} and {pw['name']}.")
+            elif hcode in by_code:
                 homes_owner[hcode] = pw["name"]
         if not pw["units"]:
             res.errors.append(f"{pw['name']} needs at least one starting unit.")
+        for hcode in dict.fromkeys(pw["homes"]):
+            if hcode in river_only and not spec["build_anywhere"]:
+                res.warnings.append(f"{pw['name']} can build fleets at {hcode}: it's a coast only because of a river link, "
+                                    "and fleets built there can only move along that river.")
+        n_centers = len(set(pw.get("centers", pw["homes"])))
+        if 0 < n_centers < len(pw["units"]):
+            gap = len(pw["units"]) - n_centers
+            res.warnings.append(f"{pw['name']} starts with {len(pw['units'])} units but only {n_centers} centers: unless it "
+                                f"gains {gap} center{'s' if gap > 1 else ''} in the first year, it disbands at the winter adjustment.")
         for u in pw["units"]:
             m = re.match(r"^([AF]) ([A-Z]{3})(?:/([A-Z]{2}))?$", u)
             if not m:
@@ -557,6 +588,8 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
     lines += ["", f"BEGIN SPRING {spec['start_year']} MOVEMENT", ""]
     for pw in spec["powers"]:
         lines.append(f"{pw['name']} ({pw['adjective'].upper()}) {' '.join(pw['homes'])}")
+        if "centers" in pw:
+            lines.append(f"CENTERS {' '.join(pw['centers'])}")
         lines += pw["units"]
         lines.append("")
     neutrals = [c for c in scs if c not in homes_owner]
@@ -577,10 +610,22 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
     res.map_text = "\n".join(lines) + "\n"
 
     # ---- report adjacency list + geometry
-    inner = {}
+    # Each province's pixels, cropped to its bounding box: a full-size mask per province would hold the whole
+    # image once per province (~360 MB for a 1373x2400 map with 109 provinces) when the crops total a few MB.
+    # Pixels outside the box aren't the province, so outlines and distances computed on a crop are unchanged.
+    rows = np.zeros((len(provs) + 1, h), dtype=bool)  # rows[i, y]: label i appears in row y
+    cols = np.zeros((len(provs) + 1, w), dtype=bool)
+    rows[labels, np.arange(h)[:, None]] = True
+    cols[labels, np.arange(w)[None, :]] = True
+    box: Dict[str, Tuple[int, int, int, int]] = {}
+    inner: Dict[str, np.ndarray] = {}
     for p in provs:
-        mask = labels == idx_of[p["code"]]
-        inner[p["code"]] = mask
+        i = idx_of[p["code"]]
+        ry, rx = np.flatnonzero(rows[i]), np.flatnonzero(cols[i])
+        y0, y1, x0, x1 = int(ry[0]), int(ry[-1]) + 1, int(rx[0]), int(rx[-1]) + 1
+        box[p["code"]] = (y0, y1, x0, x1)
+        inner[p["code"]] = labels[y0:y1, x0:x1] == i
+    del rows, cols
     land_r = [interior_points(inner[p["code"]], 1, 1)[0][2] for p in provs if p["type"] != "sea"]
     med = float(np.median(land_r)) if land_r else 30.0
     scale = max(0.25, min(1.2, med / 48.0))
@@ -588,10 +633,8 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
 
     geo_provs, coasts_geo, labels_geo, decor = {}, {}, [], []
     for p in provs:
-        mask = inner[p["code"]]
-        ys, xs = np.nonzero(mask)
-        y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
-        sub = mask[y0:y1, x0:x1]
+        y0, y1, x0, x1 = box[p["code"]]
+        sub = inner[p["code"]]
         d = contour_path(sub, int(x0), int(y0))
         pts = interior_points(sub, 3, unit_r * 2.0)
         ux, uy, _ = pts[0]
@@ -610,11 +653,20 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
             decor.append({"kind": "impassable", "d": d, "id": p["code"]})
         else:
             geo_provs[p["code"]] = entry_g
+        placed: List[Tuple[float, float]] = []
         for c in p["coasts"]:
-            sea_mask = np.isin(labels[y0:y1, x0:x1], [idx_of[s] for s in c["seas"] if s in idx_of])
+            # aim at the seas only this coast reaches, if any (a sea may wash two coasts), and keep clear of the
+            # coasts already placed so two fleets in one province don't stack
+            own = [s for s in c["seas"] if not any(s in o["seas"] for o in p["coasts"] if o is not c)] or c["seas"]
+            sea_mask = np.isin(labels[y0:y1, x0:x1], [idx_of[s] for s in own if s in idx_of])
             near = cv2.dilate(sea_mask.astype(np.uint8), np.ones((int(unit_r * 4) | 1,) * 2, np.uint8)) > 0
-            cpts = interior_points(sub & near, 1, 1)
+            yy, xx = np.ogrid[: sub.shape[0], : sub.shape[1]]
+            clear = np.ones_like(sub, dtype=bool)
+            for qx, qy in placed:
+                clear &= (yy - qy) ** 2 + (xx - qx) ** 2 > (unit_r * 2.2) ** 2
+            cpts = interior_points(sub & near & clear, 1, 1) or interior_points(sub & near, 1, 1)
             cx, cy = (cpts[0][0], cpts[0][1]) if cpts else (ux, uy)
+            placed.append((cx, cy))
             cu = [round(cx + x0, 1), round(cy + y0, 1)]
             coasts_geo[f"{p['code']}/{c['name']}"] = {"unit": cu, "disl": [round(cu[0] + unit_r * 0.75, 1), round(cu[1] - unit_r * 0.75, 1)]}
 
@@ -635,6 +687,11 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
         "provinces": geo_provs, "coasts": coasts_geo, "decor": decor, "labels": labels_geo,
         "powers": [{"name": pw["name"], "adjective": pw["adjective"], "color": pw["color"]} for pw in spec["powers"]],
     }
+    # Build sites differ from the starting centers (and builds aren't anywhere): send the homes so the board can
+    # ring each home center in its builders' colors. Otherwise the center fill already says it.
+    if not spec["build_anywhere"] and any(set(pw.get("centers", pw["homes"])) != set(pw["homes"]) for pw in spec["powers"]):
+        for g_pw, pw in zip(res.geometry["powers"], spec["powers"]):
+            g_pw["homes"] = list(pw["homes"])
     res.stats = {
         "provinces": len(provs), "land": sum(p["type"] == "land" for p in provs),
         "coast": sum(p["type"] == "coast" for p in provs), "sea": len(seas), "supply_centers": len(scs),
