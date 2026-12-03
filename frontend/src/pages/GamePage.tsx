@@ -13,6 +13,7 @@ import type { GameDetail, HistoryPhase, Message, UserBrief } from "../types";
 import { AdjacencyLegend, SandboxView, useAdjacency } from "./Sandbox";
 
 type Tab = "orders" | "press" | "powers" | "history";
+const NO_ORDERS: Record<string, string[]> = {};
 
 export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief }) {
   const [game, setGame] = useState<GameDetail | null>(null);
@@ -92,7 +93,7 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
 
   const board = game?.board;
   const myPower = game?.my_power ?? null;
-  const po = game?.possible_orders ?? {};
+  const po = game?.possible_orders ?? NO_ORDERS;
   const phaseType = board?.phase.slice(-1) ?? "M";
   const active = game?.status === "active";
   const viewingHistory = !!viewPhase;
@@ -340,6 +341,7 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
                   ctl.setEntry({ mode: "unit", loc });
                 }}
                 listOpts={ctl.listOpts}
+                canEdit={ctl.enabled}
                 onPick={commitOrder}
                 onClear={clearOrder}
                 onWaive={() => commitOrder("WAIVE")}
@@ -457,6 +459,8 @@ interface OrdersTabProps {
   onSelect: (loc: string) => void;
   /** The dropdown's orders for a unit. */
   listOpts: (loc: string) => string[];
+  /** Order entry is on (not viewing history, no sandbox open). */
+  canEdit: boolean;
   onPick: (order: string) => void;
   onClear: (key: string) => void;
   onWaive: () => void;
@@ -502,6 +506,8 @@ function OrdersTab(props: OrdersTabProps) {
                 <OrderSelect
                   options={props.listOpts(loc)}
                   value={o}
+                  label={`Order for ${unitLabel(unit)}`}
+                  disabled={!props.canEdit}
                   describe={describe}
                   emptyLabel={phaseType === "R" ? "No order (disbands)" : "No order (holds)"}
                   onPick={props.onPick}

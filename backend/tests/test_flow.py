@@ -241,3 +241,22 @@ def test_timer_controls(clients):
     # change defaults mid-game
     g = a.post(f"/api/games/{gid}/timer", json={"deadline_minutes": 720, "weekend_deadline_minutes": None}).json()
     assert g["deadline_minutes"] == 720 and g["weekend_deadline_minutes"] is None
+
+
+def test_routeless_convoy_is_void_in_a_real_game(clients):
+    """Order entry offers convoys from any coast to any coast; the server accepts them and adjudication decides."""
+    a, b = clients["alice"], clients["bob"]
+    g = a.post("/api/games", json={"name": "Convoys", "deadline_minutes": 60, "assignment": "choice"}).json()
+    gid = g["id"]
+    assert b.post(f"/api/games/code/{g['invite_code']}/join").status_code == 200
+    assert a.post(f"/api/games/{gid}/power", json={"power": "ENGLAND"}).status_code == 200
+    g = a.post(f"/api/games/{gid}/start").json()
+    assert "LVP" in g["convoy"]["coasts"] and "A LVP" in g["convoy"]["armies"]
+    assert a.post(f"/api/games/{gid}/orders", json={"orders": ["A LVP - MUN VIA"]}).status_code == 400  # not a coast
+    r = a.post(f"/api/games/{gid}/orders", json={"orders": ["A LVP - NWY VIA", "F LON - NTH"]})
+    assert r.status_code == 200, r.text
+    assert service.process_if_ready(gid, force=True)
+    h = a.get(f"/api/games/{gid}/history/S1901M").json()
+    assert "A LVP - NWY VIA" in h["orders"]["ENGLAND"] and h["results"]["A LVP"] == ["void"]
+    assert h["results"]["F LON"] == []
+    assert "A LVP" in a.get(f"/api/games/{gid}").json()["board"]["units"]["ENGLAND"]  # it held

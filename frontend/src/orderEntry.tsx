@@ -58,6 +58,7 @@ export function useOrderEntry(cfg: EntryConfig) {
 
   const convoy = cfg.convoy;
   const optsCache = useMemo(() => new Map<string, ParsedOrder[]>(), [po, convoy]);
+  const listCache = useMemo(() => new Map<string, string[]>(), [po, convoy]);
   const parsedOpts = useCallback(
     (loc: string): ParsedOrder[] => {
       let hit = optsCache.get(loc);
@@ -67,16 +68,23 @@ export function useOrderEntry(cfg: EntryConfig) {
     [optsCache, po, convoy],
   );
   /** For the dropdown: what click-to-order offers, but a fleet only lists convoys of armies next to it (any army
-   * anywhere would be hundreds of lines; clicking still offers them). Nothing here checks for a route. */
+   * anywhere would be hundreds of lines; clicking still offers them). Nothing here checks for a route. The same
+   * array comes back until the options change, so the dropdowns don't rebuild on every render. */
   const listOpts = useCallback(
-    (loc: string): string[] =>
-      parsedOpts(loc)
-        .filter((o) => {
-          const near = convoy?.near?.[o.unit!];
-          return o.kind !== "C" || !near || near.includes(prov(o.targetLoc!));
-        })
-        .map((o) => o.raw),
-    [parsedOpts, convoy],
+    (loc: string): string[] => {
+      let hit = listCache.get(loc);
+      if (!hit) {
+        hit = parsedOpts(loc)
+          .filter((o) => {
+            const near = convoy?.near?.[o.unit!];
+            return o.kind !== "C" || !near || near.includes(prov(o.targetLoc!));
+          })
+          .map((o) => o.raw);
+        listCache.set(loc, hit);
+      }
+      return hit;
+    },
+    [listCache, parsedOpts, convoy],
   );
 
   const orderByProv = useMemo(() => {
@@ -243,6 +251,8 @@ export function useOrderEntry(cfg: EntryConfig) {
     usesClick: (p: string) => enabled && (entry.mode !== "idle" || locByProv.has(p)),
     selOpts: entry.mode !== "idle" ? parsedOpts(entry.loc) : [],
     listOpts,
+    /** False while order entry is off (history, sandbox open, game not active): the dropdowns follow it. */
+    enabled,
   };
 }
 
@@ -318,6 +328,8 @@ const GROUPS: [string, (o: ParsedOrder) => boolean][] = [
 export function OrderSelect({
   options,
   value,
+  label,
+  disabled,
   describe,
   emptyLabel,
   onPick,
@@ -325,6 +337,9 @@ export function OrderSelect({
 }: {
   options: string[];
   value?: string;
+  /** Read out by screen readers, e.g. "Order for Army Liverpool". */
+  label: string;
+  disabled?: boolean;
   describe: (order: string) => string;
   emptyLabel: string;
   onPick: (order: string) => void;
@@ -335,7 +350,14 @@ export function OrderSelect({
     return list.map(parseOrder);
   }, [options, value]);
   return (
-    <select className="oselect" value={value ?? ""} onChange={(e) => (e.target.value ? onPick(e.target.value) : onClear())}>
+    <select
+      className="oselect"
+      aria-label={label}
+      title={value ? describe(value) : emptyLabel}
+      disabled={disabled}
+      value={value ?? ""}
+      onChange={(e) => (e.target.value ? onPick(e.target.value) : onClear())}
+    >
       <option value="">{emptyLabel}</option>
       {GROUPS.map(([label, test]) => {
         const group = parsed.filter(test);

@@ -64,6 +64,19 @@ def test_convoy_options_and_validation():
             engine.validate_orders(g, "ENGLAND", bad)
 
 
+def test_split_coast_destinations():
+    """Split-coast provinces (SPA, STP, BUL) are offered as one coast: an army lands in the province."""
+    g = _game({"FRANCE": ["A GAS", "F MAO"]})
+    assert {"SPA", "STP", "BUL"} <= set(engine.convoy_options(g)["coasts"])
+    assert not any("/" in c for c in engine.convoy_options(g)["coasts"])
+    assert engine.validate_orders(g, "FRANCE", ["A GAS - SPA VIA", "F MAO C A GAS - SPA"])
+    with pytest.raises(ValueError):
+        engine.validate_orders(g, "FRANCE", ["A GAS - SPA/NC VIA"])
+    phase = g.get_current_phase()
+    engine.process(g, {"FRANCE": ["A GAS - SPA VIA", "F MAO C A GAS - SPA"]})
+    assert "A SPA" in g.powers["FRANCE"].units and phase in g.result_history
+
+
 def test_convoys_resolve_and_routeless_orders_are_void():
     g = _game({"ENGLAND": ["A LON", "F NTH", "F NWG"], "FRANCE": ["A BRE"]})
     phase = g.get_current_phase()
@@ -81,3 +94,9 @@ def test_sandbox_reports_void_orders():
     g = _game({"FRANCE": ["A BRE"]})
     last = engine.sandbox_process(g, {"FRANCE": ["A BRE - NWY VIA"]})
     assert last["orders"]["FRANCE"] == ["A BRE - NWY VIA"] and last["results"]["A BRE"] == ["void"]
+
+
+def test_sandbox_lists_only_entered_orders():
+    g = engine.new_game("standard")
+    last = engine.sandbox_process(g, {"FRANCE": ["A PAR - BUR"]})
+    assert last["orders"] == {"FRANCE": ["A PAR - BUR"]}  # powers that gave no orders aren't listed

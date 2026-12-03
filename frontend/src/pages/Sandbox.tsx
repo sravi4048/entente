@@ -372,6 +372,8 @@ export function SandboxView({ gameId, map, startPhase, myPower, myOrders, adjace
                             <OrderSelect
                               options={ctl.listOpts(loc)}
                               value={o}
+                              label={`Order for ${map.unitLabel(unit)}`}
+                              disabled={!ctl.enabled}
                               describe={describe}
                               emptyLabel={phaseType === "R" ? "No order (disbands)" : "No order (holds)"}
                               onPick={ctl.commit}

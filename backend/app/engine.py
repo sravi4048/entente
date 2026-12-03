@@ -384,7 +384,7 @@ def sandbox_process(game: EngineGame, orders_by_power: Dict[str, List[str]]) -> 
     accepted = {p: list(game.get_orders(p)) for p in powers(game)}
     game.process()
     _record_void(game, phase, refused)
-    orders = game.order_history.get(phase, {}) if phase in game.order_history else accepted
+    orders = {p: accepted[p] + refused.get(p, []) for p in accepted}  # what each power entered, kept or void
     results = game.result_history.get(phase, {}) if phase in game.result_history else {}
     last = {
         "phase": phase,

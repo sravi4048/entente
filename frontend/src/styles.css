@@ -206,9 +206,10 @@ label small { font-weight: 400; }
 .olist li.unset .olink { color: var(--muted); font-style: italic; }
 .olink { flex: 1; text-align: left; background: none; border: 0; font: inherit; padding: 10px 12px; cursor: pointer; color: inherit; font-size: 0.92rem; }
 button.olink:hover { background: #faf7f0; }
-.olist .ounit { flex: 0 1 auto; max-width: 42%; font-weight: 600; }
+.olist .ounit { flex: 0 1 auto; max-width: 34%; font-weight: 600; }
 .oselect { flex: 1; min-width: 0; margin: 6px 10px 6px 0; font: inherit; font-size: 0.86rem; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: inherit; }
 .olist li.unset .oselect { color: var(--muted); }
+.oselect:disabled { opacity: 0.6; cursor: not-allowed; }
 .draw { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #f1ece2; }
 .help { margin-top: 16px; font-size: 0.86rem; color: var(--ink-2); }
 .help summary { cursor: pointer; font-weight: 600; }
