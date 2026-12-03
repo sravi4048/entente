@@ -7,7 +7,7 @@ import PowersPanel from "../components/PowersPanel";
 import PressPanel from "../components/PressPanel";
 import TimerModal from "../components/TimerModal";
 import { useLive } from "../live";
-import { OrderControls, useOrderEntry } from "../orderEntry";
+import { OrderControls, OrderSelect, useOrderEntry } from "../orderEntry";
 import { describeOrder, parseOrder, powerAdj, prov, titleCase, useMap } from "../orders";
 import type { GameDetail, HistoryPhase, Message, UserBrief } from "../types";
 import { AdjacencyLegend, SandboxView, useAdjacency } from "./Sandbox";
@@ -138,6 +138,7 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
     phaseType,
     resetKey: board?.phase ?? "",
     po,
+    convoy: game?.convoy,
     orders,
     commit: commitOrder,
     clear: clearOrder,
@@ -338,6 +339,8 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
                   setViewPhase(null);
                   ctl.setEntry({ mode: "unit", loc });
                 }}
+                listOpts={ctl.listOpts}
+                onPick={commitOrder}
                 onClear={clearOrder}
                 onWaive={() => commitOrder("WAIVE")}
                 onUnwaive={removeOneWaive}
@@ -452,6 +455,9 @@ interface OrdersTabProps {
   iNeed: boolean;
   waiting: string[];
   onSelect: (loc: string) => void;
+  /** The dropdown's orders for a unit. */
+  listOpts: (loc: string) => string[];
+  onPick: (order: string) => void;
   onClear: (key: string) => void;
   onWaive: () => void;
   onUnwaive: () => void;
@@ -490,14 +496,17 @@ function OrdersTab(props: OrdersTabProps) {
             const unit = (po[loc][0] ?? "").split(" ").slice(0, 2).join(" ");
             return (
               <li key={loc} className={o ? "" : "unset"}>
-                <button className="olink" onClick={() => props.onSelect(loc)}>
-                  {o ? describe(o) : `${unitLabel(unit)} — ${phaseType === "R" ? "disbands if not ordered" : "holds (no order)"}`}
+                <button className="olink ounit" onClick={() => props.onSelect(loc)} title="Show on the map">
+                  {unitLabel(unit)}
                 </button>
-                {o && (
-                  <button className="x" onClick={() => props.onClear(prov(loc))} aria-label="Clear order">
-                    ×
-                  </button>
-                )}
+                <OrderSelect
+                  options={props.listOpts(loc)}
+                  value={o}
+                  describe={describe}
+                  emptyLabel={phaseType === "R" ? "No order (disbands)" : "No order (holds)"}
+                  onPick={props.onPick}
+                  onClear={() => props.onClear(prov(loc))}
+                />
               </li>
             );
           })}
@@ -565,7 +574,8 @@ function OrdersTab(props: OrdersTabProps) {
         <ul>
           <li>Tap a unit, then a highlighted territory to <b>move</b>. Tap the unit again to <b>hold</b>.</li>
           <li><b>Support</b>: tap your unit → Support → the unit you're helping → where it's going (or the unit itself to support its hold).</li>
-          <li><b>Convoy</b>: tap your fleet → Convoy → the army → its destination. Then order the army to move there.</li>
+          <li><b>Convoy</b>: tap your fleet → Convoy → the army → its destination. Then order the army to move there (any coast, "by convoy"). If no chain of fleets connects them, both orders are void when the phase resolves; try it in the Sandbox first.</li>
+          <li>Every unit also has a dropdown in this list with the same choices.</li>
           <li>Keyboard: H hold · S support · C convoy · Esc cancel.</li>
         </ul>
       </details>

@@ -171,6 +171,39 @@ export function parseOrder(raw: string): ParsedOrder {
   }
 }
 
+/** Convoy choices the server sends for a movement phase (engine.convoy_options). */
+export interface ConvoyOptions {
+  coasts: string[];
+  armies: string[];
+  fleets: string[];
+  /** fleet -> coastal provinces next to it */
+  near?: Record<string, string[]>;
+}
+
+/** The engine's orders for the unit at `loc`, plus the convoys order entry offers anywhere: an army on a coast
+ * may move by convoy to any other coast, and a fleet at sea may convoy any army on a coast to any coast.
+ * Adjudication decides; with no route of fleets the order is void and the unit holds. */
+export function withConvoys(loc: string, opts: string[], convoy?: ConvoyOptions | null): string[] {
+  if (!convoy || !opts.length) return opts;
+  const unit = opts[0].split(" ").slice(0, 2).join(" ");
+  const out = [...opts];
+  const have = new Set(opts);
+  const add = (o: string) => {
+    if (!have.has(o)) {
+      have.add(o);
+      out.push(o);
+    }
+  };
+  const here = prov(loc);
+  if (unit[0] === "A" && convoy.coasts.includes(here)) {
+    const reached = new Set(opts.map(parseOrder).filter((o) => o.kind === "M").map((o) => prov(o.dest!)));
+    for (const c of convoy.coasts) if (c !== here && !reached.has(c)) add(`${unit} - ${c} VIA`);
+  }
+  if (convoy.fleets.includes(unit))
+    for (const army of convoy.armies) for (const c of convoy.coasts) if (c !== prov(army.slice(2))) add(`${unit} C ${army} - ${c}`);
+  return out;
+}
+
 export function describeOrder(raw: string, locName: (l: string) => string = (l) => l): string {
   const o = parseOrder(raw);
   const at = o.loc ? locName(o.loc) : "";

@@ -703,18 +703,14 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
 
 def engine_check(map_path: str, res: Result) -> None:
     """Load the generated map in the real adjudicator and play one turn of holds."""
-    from diplomacy import Game
-    from diplomacy.engine.map import Map
+    from . import engine
 
     try:
-        from . import engine  # loads one map at a time (an upload's first load computes convoy paths)
-
-        engine.ensure_map(map_path)
-        m = Map(map_path)
+        m = engine.load_map(map_path)
         if m.error:
             res.errors += [f"Engine: {e}" for e in m.error]
             return
-        g = Game(map_name=map_path, rules=["NO_DEADLINE", "ALWAYS_WAIT", "IGNORE_ERRORS"])
+        g = engine.new_game(map_path)
         po = g.get_all_possible_orders()
         for p in g.powers:
             locs = g.get_orderable_locations(p)

@@ -1,3 +1,4 @@
+import type { ConvoyOptions } from "./orders";
 export type Power = string;
 
 export interface UserBrief {
@@ -86,6 +87,7 @@ export interface GameDetail extends GameSummary {
   history?: string[];
   my_orders?: string[];
   possible_orders?: Record<string, string[]>;
+  convoy?: ConvoyOptions | null;
   ready?: boolean;
   draw_vote?: boolean;
 }

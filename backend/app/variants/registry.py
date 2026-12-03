@@ -78,17 +78,6 @@ def _builtin_map_text(slug: str) -> str:
 
 
 @lru_cache(maxsize=None)
-def _builtin_engine_path(slug: str) -> str:
-    """The folder's engine.map, written where the engine can load it."""
-    return ensure_map_file(_builtin_map_text(slug))
-
-
-def engine_map_names() -> List[str]:
-    """What the engine loads for every built-in (the Docker build bakes their convoy paths)."""
-    return [m["map"] if "map" in m else _builtin_engine_path(s) for s, m in _builtin_meta().items()]
-
-
-@lru_cache(maxsize=None)
 def builtin_art(slug: str) -> Optional[Tuple[bytes, str, str]]:
     """(bytes, media type, ETag) of a built-in's map image, if it has one. Read once per process."""
     if slug not in _builtin_meta():
@@ -131,12 +120,9 @@ def games_on_changed_maps(db: Session) -> List[Game]:
 
 @lru_cache(maxsize=16)
 def _engine_stats(map_name: str) -> tuple:
-    from diplomacy import Game as EngineGame
-
     from .. import engine
 
-    engine.ensure_map(map_name)  # one map at a time: a first load computes convoy paths
-    g = EngineGame(map_name=map_name)
+    g = engine.new_game(map_name)
     return int(g.victory[0]), len(g.map.scs), tuple(sorted(g.powers))
 
 
@@ -158,10 +144,9 @@ def _builtin(slug: str) -> Optional[VariantRef]:
         return None
     if "map_file" in meta:  # an engine map in the folder; games snapshot it, like uploads
         text = _builtin_map_text(slug)
-        path = _builtin_engine_path(slug)
         return VariantRef(
             slug=slug, name=meta["name"], description=meta["description"], builtin=True, status="builtin",
-            engine_map=path, powers=builtin_geometry(slug)["powers"], victory=int(meta["victory"]),
+            engine_map=ensure_map_file(text), powers=builtin_geometry(slug)["powers"], victory=int(meta["victory"]),
             supply_centers=int(meta["supply_centers"]), rules_text=meta.get("rules", ""), map_text=text,
         )
     geo = builtin_geometry(slug)

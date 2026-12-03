@@ -54,6 +54,9 @@ CI (`.github/workflows/ci.yml`) runs the same checks on every push to `main` and
 - **No AI during play.** `ai_rules.py` only proposes map changes at review time; a human applies them. Adjudication stays deterministic.
 - **Games snapshot custom maps** (`games.map_text`, `games.geometry_json`) at start, so editing/unpublishing a variant never breaks a running game. Generated `.map` files are content-addressed under `DATA_DIR/maps/`.
 - Orders are private until the phase resolves; press is revealed to everyone when a game ends.
+- **Legality of convoys is the player's job.** Order entry (click or dropdown) offers moves/supports from the
+  engine, plus convoys from any coast to any coast (`engine.convoy_options`). Nothing checks for a route before
+  adjudication; the engine refuses a routeless order, and `engine.process` records it as `void` in the history.
 - **Maps in code are built-ins.** Export a folder into `app/maps/` and merge: no upload, no review, no database row,
   and nothing is built at runtime. The folder name is the slug. Games on them snapshot `map_text`/`geometry_json` like
   uploads, so a later change to the folder can't break a running game. The art isn't snapshotted: if a deploy changes
@@ -67,11 +70,11 @@ CI (`.github/workflows/ci.yml`) runs the same checks on every push to `main` and
 - Schema changes: there's no Alembic yet; `db._add_missing_columns()` does tiny forward-only ALTERs. Add new columns there.
 
 ## Engine gotchas
-- **Heavy work goes in the Docker build, not on the server (512 MB).** The first load of a map makes the engine compute
-  its convoy paths with one worker process per CPU (over 1 GB for a Westeros-sized map; this OOM-killed the site).
-  `python -m app.bake` (a Dockerfile step) bakes every built-in's paths into the engine's internal cache in the image.
-  On the server only an uploaded map computes them: `engine.ensure_map` loads first-time maps one at a time, and
-  `HOME` is on the data volume so the result survives deploys. Load maps through `engine.new_game`/`engine.load`.
+- **Convoys are searched when needed, never precomputed.** Out of the box the engine's first load of a map lists
+  every convoy chain on the map with one process per CPU (over 1 GB for Westeros; it OOM-killed the 512 MB server).
+  `engine.py` turns that off and replaces `Game._build_list_possible_convoys` with `convoy_routes`, a search over
+  the seas that hold fleets (same results; `tests/test_convoys.py` checks it against the engine's shipped tables).
+  Load maps through `engine.load_map`/`new_game`/`load` so the patch is in place.
 - Province codes must be exactly 3 letters (engine slices `[:3]`). Power names must NOT be 1 or 3 letters.
 - `.map` adjacency case: `UPPER` = armies+fleets, `lower` = armies only, `Title` = fleets only. Split-coast parent rows use a lowercase code (`COAST spa ABUTS …`).
 - `game.victory[0]` is the solo threshold (defaults to >50% of centers).

@@ -134,7 +134,8 @@ def test_full_game(clients):
     ).json()
     assert nxt["board"]["phase"] == "F1901M" and nxt["last"]["phase"] == "S1901M"
     assert {"A PIC", "A GAS"} <= set(nxt["board"]["units"]["FRANCE"]) and "F ENG" in nxt["board"]["units"]["ENGLAND"]
-    assert nxt["last"]["orders"]["ENGLAND"] == ["F LON - ENG"]  # the illegal order was dropped
+    assert nxt["last"]["orders"]["ENGLAND"] == ["F LON - ENG", "A LVP - PAR"]  # the illegal order is void
+    assert nxt["last"]["results"]["A LVP"] == ["void"] and "A LVP" in nxt["board"]["units"]["ENGLAND"]
     live = b.post(f"/api/games/{gid}/sandbox", json={}).json()
     assert live["board"]["phase"] == "S1902M"
     assert b.post(f"/api/games/{gid}/sandbox", json={"phase": "S1950M"}).status_code == 400
