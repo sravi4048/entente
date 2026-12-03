@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-from . import service
+from . import seed, service
 from .api import router
 from .variants_api import router as variants_router
 from .auth import COOKIE_NAME, user_from_token
@@ -33,6 +33,7 @@ async def deadline_loop() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    await run_in_threadpool(seed.seed_on_startup, SessionLocal)
     hub.bind(asyncio.get_running_loop())
     task = asyncio.create_task(deadline_loop())
     yield

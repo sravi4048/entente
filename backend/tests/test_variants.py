@@ -193,29 +193,40 @@ def test_multiple_signup_codes(monkeypatch):
     assert reg("frank", "pope-francis's-devil") == 200
 
 
-def test_westeros_scenarios_upload_as_separate_variants(users):
-    """Each Westeros scenario becomes its own variant with a stable slug; re-uploading one doesn't clobber it."""
+def test_westeros_scenarios_ship_as_separate_variants(users):
+    """The Westeros scenarios are seeded as four approved variants; seeding again is a no-op, an admin's
+    unpublish survives a refresh, and a user's own upload of one gets a fresh slug."""
+    from app import seed
+    from app.db import SessionLocal, Variant
+
     wx = EX.parent / "westeros"
-    b = users["carol"]
-
-    def files(k):
-        d = wx / k
-        return {"spec_file": ("spec.yaml", (d / "spec.yaml").read_bytes(), "text/yaml"),
-                "image": ("map.png", (d / "map.png").read_bytes(), "image/png"),
-                "mask": ("mask.png", (d / "mask.png").read_bytes(), "image/png")}
-
-    got = {}
-    for k in ("298-7p", "298-8p", "298-9p", "adwd-9p"):
-        r = b.post("/api/variants", files=files(k))
-        assert r.status_code == 200, r.text
-        got[r.json()["slug"]] = r.json()["name"]
-    assert got == {
+    want = {
         "westeros-298-7p": "Westeros (298 AC · seven kingdoms)",
         "westeros-298-8p": "Westeros (298 AC · eight kingdoms)",
         "westeros-298-9p": "Westeros (298 AC · nine kingdoms)",
         "westeros-adwd-9p": "Westeros (300 AC · A Dance with Dragons)",
     }
-    assert {v["slug"] for v in b.get("/api/variants").json()["mine"]} >= set(got)
-    # a second upload without `replace` makes a new variant instead of overwriting the first
-    assert b.post("/api/variants", files=files("298-7p")).json()["slug"] == "westeros-298-7p-2"
+    a, c = users["alice"], users["carol"]
+    approved = {v["slug"]: v["name"] for v in c.get("/api/variants").json()["approved"]}
+    assert {k: approved.get(k) for k in want} == want
+    g = c.post("/api/games", json={"name": "Seven", "variant": "westeros-298-7p", "deadline_minutes": None})
+    assert g.status_code == 200, g.text
 
+    db = SessionLocal()
+    try:
+        assert seed.seed_variants(db) == []  # nothing changed in the repo
+        a.post("/api/variants/westeros-298-8p/review", json={"action": "unpublish"})
+        v = db.query(Variant).filter_by(slug="westeros-298-8p").one()
+        v.spec_json = "{}"  # pretend the repo's spec moved on
+        db.commit()
+        assert seed.seed_variants(db) == ["westeros-298-8p"]
+        db.refresh(v)
+        assert v.status == "pending" and v.name == want["westeros-298-8p"]
+    finally:
+        db.close()
+
+    d = wx / "298-7p"
+    r = c.post("/api/variants", files={"spec_file": ("spec.yaml", (d / "spec.yaml").read_bytes(), "text/yaml"),
+                                       "image": ("map.png", (d / "map.png").read_bytes(), "image/png"),
+                                       "mask": ("mask.png", (d / "mask.png").read_bytes(), "image/png")})
+    assert r.status_code == 200 and r.json()["slug"] == "westeros-298-7p-2"
