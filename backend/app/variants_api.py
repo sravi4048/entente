@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import yaml
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -202,7 +202,7 @@ def variant_detail(slug: str, user: User = Depends(current_user), db: Session = 
     if not ref:
         raise HTTPException(404, "Map not found")
     if ref.builtin:
-        return {**ref.brief(), "can_manage": False, "can_review": False, "has_image": False}
+        return {**ref.brief(), "can_manage": False, "can_review": False, "has_image": registry.builtin_art(slug) is not None}
     v = _get(db, slug)
     if not _can_view(db, v, user):
         raise HTTPException(404, "Map not found")
@@ -215,7 +215,7 @@ def variant_map(slug: str, user: User = Depends(current_user), db: Session = Dep
     if not ref:
         raise HTTPException(404, "Map not found")
     if ref.builtin:
-        return registry.builtin_geometry(slug)
+        return registry.with_image_url(registry.builtin_geometry(slug), slug)
     v = _get(db, slug)
     if not _can_view(db, v, user):
         raise HTTPException(404, "Map not found")
@@ -241,22 +241,26 @@ def variant_start(slug: str, user: User = Depends(current_user), db: Session = D
 
 
 @router.get("/variants/{slug}/image")
-def variant_image(slug: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    v = _get(db, slug)
-    if not v.image:
-        raise HTTPException(404, "This map has no artwork")
-    # Uploaded SVGs are drawn with <image>, where scripts never run; the CSP also
-    # neuters them if someone opens the URL directly.
-    return Response(
-        v.image,
-        media_type=v.image_type or "application/octet-stream",
-        headers={
-            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "private, max-age=300",
-            "ETag": f'"{v.slug}-{v.version}"',
-        },
-    )
+def variant_image(slug: str, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    art = registry.builtin_art(slug)
+    if art:
+        data, media, etag = art
+    else:
+        v = _get(db, slug)
+        if not v.image:
+            raise HTTPException(404, "This map has no artwork")
+        data, media, etag = v.image, v.image_type or "application/octet-stream", f'"{v.slug}-{v.version}"'
+    headers = {
+        # Uploaded SVGs are drawn with <image>, where scripts never run; the CSP also
+        # neuters them if someone opens the URL directly.
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, max-age=300",
+        "ETag": etag,
+    }
+    if etag in [t.strip() for t in request.headers.get("if-none-match", "").split(",")]:
+        return Response(status_code=304, headers=headers)
+    return Response(data, media_type=media, headers=headers)
 
 
 @router.get("/variants/{slug}/files/{name}")

@@ -235,6 +235,7 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
   return (
     <div className="page game">
       <TopBar game={game} skew={skew} />
+      {map?.geo.notice && <div className="banner">{map.geo.notice}</div>}
       {game.result && (
         <div className="banner">
           {game.result.type === "solo" ? (

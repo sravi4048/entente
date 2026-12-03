@@ -42,7 +42,7 @@ def files_png(spec_text=None):
 
 def test_builtin_variants_listed(users):
     v = users["carol"].get("/api/variants").json()
-    assert [b["slug"] for b in v["builtin"]] == ["classic", "ancmed", "modern"]
+    assert [b["slug"] for b in v["builtin"]][:3] == ["classic", "ancmed", "modern"]
     anc = next(b for b in v["builtin"] if b["slug"] == "ancmed")
     assert anc["players"] == 5 and anc["victory"] == 18
     geo = users["carol"].get("/api/variants/modern/map").json()
@@ -193,29 +193,99 @@ def test_multiple_signup_codes(monkeypatch):
     assert reg("frank", "pope-francis's-devil") == 200
 
 
-def test_westeros_scenarios_upload_as_separate_variants(users):
-    """Each Westeros scenario becomes its own variant with a stable slug; re-uploading one doesn't clobber it."""
-    wx = EX.parent / "westeros"
-    b = users["carol"]
+def test_westeros_scenarios_are_builtin(users, monkeypatch):
+    """Maps added in code (app/maps/<slug>/ with an engine.map) are built-ins: listed for everyone without
+    review, with art, playable, snapshotted into games; a user's upload with the same slug gets a fresh one."""
+    from app.db import SessionLocal, Variant
 
-    def files(k):
-        d = wx / k
-        return {"spec_file": ("spec.yaml", (d / "spec.yaml").read_bytes(), "text/yaml"),
-                "image": ("map.png", (d / "map.png").read_bytes(), "image/png"),
-                "mask": ("mask.png", (d / "mask.png").read_bytes(), "image/png")}
-
-    got = {}
-    for k in ("298-7p", "298-8p", "298-9p", "adwd-9p"):
-        r = b.post("/api/variants", files=files(k))
-        assert r.status_code == 200, r.text
-        got[r.json()["slug"]] = r.json()["name"]
-    assert got == {
+    want = {
         "westeros-298-7p": "Westeros (298 AC · seven kingdoms)",
         "westeros-298-8p": "Westeros (298 AC · eight kingdoms)",
         "westeros-298-9p": "Westeros (298 AC · nine kingdoms)",
         "westeros-adwd-9p": "Westeros (300 AC · A Dance with Dragons)",
     }
-    assert {v["slug"] for v in b.get("/api/variants").json()["mine"]} >= set(got)
-    # a second upload without `replace` makes a new variant instead of overwriting the first
-    assert b.post("/api/variants", files=files("298-7p")).json()["slug"] == "westeros-298-7p-2"
+    a, b, c = users["alice"], users["bob"], users["carol"]
+    v = c.get("/api/variants").json()
+    builtin = {x["slug"]: x for x in v["builtin"]}
+    assert {k: builtin[k]["name"] for k in want} == want
+    assert builtin["westeros-298-7p"]["players"] == 7 and builtin["westeros-298-7p"]["status"] == "builtin"
+    assert not {x["slug"] for x in v["approved"] + v["queue"]} & set(want)
+    db = SessionLocal()
+    try:
+        assert db.query(Variant).filter(Variant.slug.in_(want)).count() == 0  # nothing in the database
+    finally:
+        db.close()
 
+    geo = c.get("/api/variants/westeros-298-7p/map").json()
+    assert geo["style"] == "image" and geo["image"] == "/api/variants/westeros-298-7p/image"
+    img = c.get(geo["image"])
+    assert img.status_code == 200 and img.headers["content-type"] == "image/png" and img.content[:4] == b"\x89PNG"
+    assert c.post("/api/variants/westeros-298-7p/review", json={"action": "unpublish"}).status_code == 403
+    assert c.get(geo["image"], headers={"If-None-Match": img.headers["etag"]}).status_code == 304
+    detail = c.get("/api/variants/westeros-298-7p").json()
+    assert detail["builtin"] and detail["has_image"] and "GOT-Inspired-Map" in detail["rules_text"]  # attribution
+
+    g = a.post("/api/games", json={"name": "Seven", "variant": "westeros-298-7p", "deadline_minutes": None}).json()
+    b.post(f"/api/games/code/{g['invite_code']}/join")
+    g = a.post(f"/api/games/{g['id']}/start").json()
+    assert g["status"] == "active" and g["phase"] == "S0298M" and len(g["powers"]) == 7
+    assert a.get(f"/api/games/{g['id']}/map").json()["image"] == "/api/variants/westeros-298-7p/image"
+    from app.db import Game
+    db = SessionLocal()
+    try:
+        assert db.get(Game, g["id"]).map_text  # snapshotted, so editing the folder can't break the game
+    finally:
+        db.close()
+
+    # a later deploy changes the map's shapes: the game keeps its copy, drawn without the art, with a notice
+    from app.variants import registry
+    current = registry.builtin_geometry("westeros-298-7p")
+    moved = {**current, "provinces": {**current["provinces"], "WIN": {**current["provinces"]["WIN"], "d": "M0 0Z"}}}
+    monkeypatch.setattr(registry, "builtin_geometry", lambda slug: moved if slug == "westeros-298-7p" else current)
+    gm = a.get(f"/api/games/{g['id']}/map").json()
+    assert gm["style"] == "flat" and "image" not in gm and gm["notice"] == registry.MAP_CHANGED_NOTICE
+    assert gm["provinces"]["WIN"]["d"] == current["provinces"]["WIN"]["d"]  # still the game's own copy
+    db = SessionLocal()
+    try:
+        assert g["id"] in [x.id for x in registry.games_on_changed_maps(db)]
+    finally:
+        db.close()
+    monkeypatch.undo()
+    assert "notice" not in a.get(f"/api/games/{g['id']}/map").json()
+
+    # a user's upload can't take a built-in's slug: it gets a fresh one and goes through review
+    spec = yaml.safe_load((EX / "spec.yaml").read_text())
+    spec["slug"] = "westeros-298-7p"
+    r = c.post("/api/variants", files=files_png(yaml.safe_dump(spec).encode()))
+    assert r.status_code == 200 and r.json()["slug"] == "westeros-298-7p-2" and r.json()["status"] == "pending"
+
+
+def test_every_map_folder_is_builtin(users):
+    """Each app/maps/<slug>/ holds finished data: variant.json + geometry.json, and either an engine map name or
+    its own engine.map. Every folder is listed as a built-in; nothing in it is built at runtime."""
+    import json
+
+    from app.variants.registry import MAPS_DIR, builtin_slugs
+
+    folders = sorted(p for p in MAPS_DIR.iterdir() if p.is_dir() and not p.name.startswith(("_", ".")))
+    for p in folders:
+        meta = json.loads((p / "variant.json").read_text())
+        assert (p / "geometry.json").exists(), p.name
+        assert ("map" in meta) != ("map_file" in meta), f"{p.name}: set exactly one of map / map_file"
+        if "map_file" in meta:
+            assert (p / meta["map_file"]).exists() and {"victory", "supply_centers"} <= set(meta), p.name
+        assert not (p / "spec.yaml").exists() and not (p / "mask.png").exists(), f"{p.name}: sources go in map_sources/"
+    assert builtin_slugs()[:3] == ["classic", "ancmed", "modern"]
+    assert set(builtin_slugs()) == {p.name for p in folders}
+    # an engine.map built-in was exported from its current sources (catches an edit without re-running export)
+    import sys
+    sys.path.insert(0, str(MAPS_DIR.parent.parent / "scripts"))
+    from export_map import source_hash
+    for p in folders:
+        meta = json.loads((p / "variant.json").read_text())
+        src = MAPS_DIR.parent.parent / "map_sources" / p.name
+        if "map_file" in meta and src.exists():
+            spec = yaml.safe_load((src / "spec.yaml").read_text())
+            assert meta.get("source_sha1") == source_hash(spec, (src / "mask.png").read_bytes()), \
+                f"{p.name}: map_sources changed since the last export; run scripts/export_map.py map_sources/{p.name}"
+    assert {b["slug"] for b in users["carol"].get("/api/variants").json()["builtin"]} == {p.name for p in folders}

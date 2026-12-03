@@ -14,6 +14,7 @@ from .auth import COOKIE_NAME, user_from_token
 from .config import SCHEDULER_INTERVAL_SECONDS, STATIC_DIR
 from .db import SessionLocal, init_db
 from .hub import hub
+from .variants import registry
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("entente")
@@ -30,9 +31,23 @@ async def deadline_loop() -> None:
         await asyncio.sleep(SCHEDULER_INTERVAL_SECONDS)
 
 
+def _warn_changed_maps() -> None:
+    """A deploy that changed a built-in map under running games: they keep their own copy, drawn without art."""
+    db = SessionLocal()
+    try:
+        for g in registry.games_on_changed_maps(db):
+            log.warning("game %s (%s) is on map %s, which changed after it started: it keeps its own copy, "
+                        "drawn without the artwork", g.id, g.name, g.variant)
+    except Exception:
+        log.exception("checking running games against the built-in maps failed")
+    finally:
+        db.close()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    _warn_changed_maps()
     hub.bind(asyncio.get_running_loop())
     task = asyncio.create_task(deadline_loop())
     yield

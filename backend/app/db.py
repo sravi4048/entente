@@ -167,7 +167,7 @@ class Message(Base):
 
 
 class Variant(Base):
-    """A user-uploaded map. Built-in variants live in app/maps/ and never touch this table."""
+    """A map uploaded on the site (reviewed by the admin). Built-in variants live in app/maps/<slug>/ and never touch this table."""
 
     __tablename__ = "variants"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

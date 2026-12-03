@@ -1,14 +1,18 @@
-"""The committed Westeros upload sets build, load in the engine, and stay within the balance guardrails."""
+"""The committed Westeros data (app/maps/westeros-*/) loads in the engine, matches its scenario, and stays
+within the balance guardrails. Nothing here builds a map: the site and the tests read the committed files."""
+import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
 
-from app import mapbuild
+from app import engine
 
 ROOT = Path(__file__).resolve().parent.parent
-EX = ROOT / "app" / "examples" / "westeros"
+MAPS = ROOT / "app" / "maps"
+SOURCES = ROOT / "map_sources"
 sys.path.insert(0, str(ROOT / "scripts"))
 import westeros_balance as wb  # noqa: E402
 import westeros_scenarios as ws  # noqa: E402
@@ -19,18 +23,21 @@ KEYS = list(ws.SCENARIOS)
 
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
-    """Build each committed upload set once: scenario key -> (spec, mapbuild.Result)."""
+    """Each committed map: scenario key -> (source spec, data) with data.map_text/.geometry/.adjacency/.stats."""
     tmp = tmp_path_factory.mktemp("westeros")
     out = {}
     for k in KEYS:
-        d = EX / k
-        spec = yaml.safe_load((d / "spec.yaml").read_text())
-        res = mapbuild.build(spec, (d / "mask.png").read_bytes(), has_display=True)
-        if res.ok:
-            path = tmp / f"{k}.map"
-            path.write_text(res.map_text)
-            mapbuild.engine_check(str(path), res)
-        out[k] = (spec, res)
+        d = MAPS / f"westeros-{k}"
+        meta = json.loads((d / "variant.json").read_text())
+        path = tmp / f"{k}.map"
+        path.write_text((d / meta["map_file"]).read_text())
+        data = SimpleNamespace(
+            meta=meta, path=str(path), map_text=path.read_text(),
+            geometry=json.loads((d / "geometry.json").read_text()),
+            adjacency=engine.adjacency(str(path)),
+            stats={"supply_centers": meta["supply_centers"], "victory": meta["victory"]},
+        )
+        out[k] = (yaml.safe_load((SOURCES / f"westeros-{k}" / "spec.yaml").read_text()), data)
     return out
 
 
@@ -51,16 +58,36 @@ def graph_from(res):
 
 
 @pytest.mark.parametrize("key", KEYS)
-def test_builds_and_loads(built, key):
-    spec, res = built[key]
-    assert res.errors == []
-    assert res.stats["engine_first_phase"].startswith("F")  # one turn of holds processed
-    assert spec["victory"] == res.stats["supply_centers"] // 2 + 1
+def test_loads_and_plays_a_turn(built, key):
+    from diplomacy import Game
+    _, data = built[key]
+    g = Game(map_name=data.path, rules=["NO_DEADLINE", "ALWAYS_WAIT", "IGNORE_ERRORS"])
+    assert data.meta["supply_centers"] == len(g.map.scs)
+    assert data.meta["victory"] == len(g.map.scs) // 2 + 1 == g.victory[0]
+    assert sorted(p["name"] for p in data.geometry["powers"]) == sorted(g.powers)
+    g.process()  # one turn of holds
+    assert g.get_current_phase().startswith("F")
 
 
 @pytest.mark.parametrize("key", KEYS)
-def test_upload_matches_scenario(built, key):
-    """spec.yaml was regenerated after the last edit to westeros_scenarios.yaml."""
+def test_data_matches_scenario(built, key):
+    """engine.map was exported after the last edit to westeros_scenarios.yaml: powers, build sites, starting
+    centers, units and supply centers all agree."""
+    from diplomacy import Game
+    _, data = built[key]
+    sc = ws.SCENARIOS[key]
+    g = Game(map_name=data.path, rules=["NO_DEADLINE", "ALWAYS_WAIT", "IGNORE_ERRORS"])
+    for p in sc["powers"]:
+        assert sorted(g.map.homes[p["name"]]) == sorted(p.get("builds", p["homes"])), p["name"]
+        assert sorted(g.get_centers(p["name"])) == sorted(p["homes"]), p["name"]
+        assert sorted(g.get_units(p["name"])) == sorted(p["units"]), p["name"]
+    homes = {h for p in sc["powers"] for h in p["homes"] + p.get("builds", [])}
+    assert set(g.map.scs) == homes | set(sc["neutrals"])
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_sources_match_scenario(built, key):
+    """map_sources/westeros-<key>/spec.yaml was regenerated after the last edit to westeros_scenarios.yaml."""
     spec, _ = built[key]
     sc = ws.SCENARIOS[key]
     assert [(p["name"], p["homes"], p.get("centers", p["homes"]), p["units"]) for p in spec["powers"]] == \
