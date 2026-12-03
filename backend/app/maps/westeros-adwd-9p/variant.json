@@ -5,5 +5,5 @@
   "victory": 24,
   "supply_centers": 46,
   "rules": "Standard Diplomacy rules. Impassable: Beyond the Wall, Skagos, the Mountains of the Moon and the Red Mountains. The Vale is entered overland only through the Bloody Gate, the North only through Moat Cailin, and Dorne only through the Prince's Pass and the Boneway. Godsgrace, Mistwood, Duskendale and The Twins have two coasts, like Spain: a fleet there is on one coast and can't sail straight through from one side to the other.\n\nMap geography derived from the GOT-Inspired-Map GIS data compiled by cadaei, theMountainGoat and Tear (github.com/mapbox/GOT-Inspired-Map), based on the books by George R. R. Martin. Licensed CC BY-NC-SA 3.0 (creativecommons.org/licenses/by-nc-sa/3.0/); province borders and game data added.",
-  "source_sha1": "d92ad71949a8c92e"
+  "source_sha1": "64eab1aec0498879"
 }

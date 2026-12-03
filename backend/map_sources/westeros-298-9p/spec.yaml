@@ -505,24 +505,23 @@ provinces:
   type: land
   color: '#9dc7f5'
   sc: true
+- code: DRF
+  name: Driftmark
+  type: land
+  color: '#2d5ed0'
 - code: TAR
   name: Tarth
   type: land
-  color: '#2d5ed0'
+  color: '#cbaab8'
   sc: true
 - code: ARB
   name: The Arbor
   type: land
-  color: '#cbaab8'
+  color: '#22a1c3'
 - code: SHD
   name: Shield Islands
   type: land
-  color: '#22a1c3'
-- code: STE
-  name: The Stepstones
-  type: land
   color: '#ccf136'
-  sc: true
 - code: BOI
   name: Bay of Ice
   type: sea
@@ -548,7 +547,7 @@ provinces:
   type: sea
   color: '#4f8c33'
 - code: LLT
-  name: Last Light
+  name: Lonely Light
   type: sea
   color: '#9bbd94'
 - code: RED
@@ -559,10 +558,11 @@ provinces:
   name: West Summer Sea
   type: sea
   color: '#dda09b'
-- code: ESU
-  name: East Summer Sea
+- code: STE
+  name: The Stepstones
   type: sea
   color: '#6278e6'
+  sc: true
 - code: SOD
   name: Sea of Dorne
   type: sea
@@ -611,6 +611,12 @@ adjacency:
   add:
   - - ORK
     - WYK
+    - both
+  - - HAL
+    - ORK
+    - both
+  - - DRA
+    - DRF
     - both
   remove: []
 rules: 'Standard Diplomacy rules. Impassable: Beyond the Wall, Skagos, the Mountains of the Moon and the Red Mountains. The
