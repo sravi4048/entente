@@ -5,8 +5,12 @@ The data lives in westeros_scenarios.yaml. All scenarios share one province geom
 
 Each scenario:
     title, year, subtitle, blurb   art title, start year, art subtitle, one-line description
+    variant_name                   (optional) text in the site name "Westeros (...)"; default = subtitle.
+                                   Each scenario uploads as its own variant, slug westeros-<key>
     powers                         [{name, adjective, color, homes, units, builds?}]: homes = centers owned at the
-                                   start; builds (optional, default = homes) = build sites, may be shared
+                                   start; builds (optional, default = homes) = build sites, may be shared.
+                                   NOTE: the generated upload spec.yaml names these the other way round:
+                                   there `homes` = build sites (our `builds`) and `centers` = our `homes`.
     neutrals                       neutral supply centers
     adj_add / adj_remove           [[A, B, kind]] / [[A, B]] in the upload spec's format
     rivers                         (optional) navigable river routes (make_westeros_map.RIVERS)
@@ -23,7 +27,9 @@ import yaml
 
 PATH = os.path.join(os.path.dirname(__file__), "westeros_scenarios.yaml")
 HEADER = ("# Game layers for the Westeros map (see westeros_scenarios.py). Edited by hand or by\n"
-          "# `westeros_balance.py --apply`; regenerate the upload files with make_westeros_map.py.\n")
+          "# `westeros_balance.py --apply`; regenerate the upload files with make_westeros_map.py.\n"
+          "# Careful: here `homes` = centers owned at the start and `builds` = build sites. The upload spec.yaml\n"
+          "# uses `homes` for build sites and `centers` for starting centers.\n")
 
 
 def load() -> dict:

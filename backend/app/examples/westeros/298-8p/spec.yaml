@@ -2,6 +2,7 @@
 # Upload this file with map.png + mask.png.
 # Geography derived from the GOT-Inspired-Map data (cadaei, theMountainGoat, Tear), CC BY-NC-SA 3.0.
 name: Westeros (298 AC · eight kingdoms)
+slug: westeros-298-8p
 description: The Seven Kingdoms in 298 AC with House Tully holding the Riverlands. The Crownlands and the Iron Throne at King's
   Landing start neutral. 8 players, 44 centers, 23 to win.
 start_year: 298

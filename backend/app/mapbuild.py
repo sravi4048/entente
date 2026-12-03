@@ -84,6 +84,14 @@ def normalize_spec(raw: dict, res: Result) -> dict:
     }
     if not spec["name"]:
         e.append("Give the map a name.")
+    if raw.get("slug") not in (None, ""):
+        # optional: the variant's URL id (e.g. westeros-298-7p), so related maps get stable, distinct ids;
+        # default = derived from the name. The server still adds -2, -3... if it's taken.
+        slug = str(raw["slug"]).strip().lower()
+        if re.fullmatch(r"[a-z0-9][a-z0-9-]{1,28}[a-z0-9]", slug):
+            spec["slug"] = slug
+        else:
+            e.append(f"slug must be 3-30 lowercase letters, digits or dashes, not starting or ending with a dash; got {json.dumps(raw['slug'])}.")
     if not isinstance(spec["start_year"], int) or not (1 <= spec["start_year"] <= 9999):
         e.append("start_year must be a whole number between 1 and 9999.")
         spec["start_year"] = 1901
@@ -374,11 +382,14 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
         raw_edges[(ca, cb)] = pix
 
     # derive coast vs land
+    river_only: set = set()  # inland coasts reached by fleets only through added (river) links
     for p in provs:
         if p["type"] == "sea":
             continue
         touches_sea = any(n in seas for n in neighbours[p["code"]])
         river = any(p["code"] in (a.split("/")[0], b.split("/")[0]) and k != "army" for a, b, k in spec["adjacency"]["add"])
+        if p["type"] == "coast" and river and not touches_sea:
+            river_only.add(p["code"])
         if p["type"] == "coast" and not touches_sea and not river:
             res.warnings.append(f"{p['code']} is marked coast but touches no sea; fleets can't use it.")
         p["type"] = "coast" if touches_sea or p["type"] == "coast" else "land"
@@ -481,19 +492,32 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
     for pw in spec["powers"]:
         if not pw["homes"]:
             res.errors.append(f"{pw['name']} needs at least one home supply center.")
+        if "centers" in pw and not pw["centers"]:
+            res.errors.append(f"{pw['name']} needs at least one starting center (or leave out \"centers\" to start owning its homes).")
         for what, codes_ in (("home", pw["homes"]), ("center", pw.get("centers", []))):
-            for hcode in codes_:
+            for hcode in sorted({c for c in codes_ if codes_.count(c) > 1}):
+                res.errors.append(f"{pw['name']} lists {what} {hcode} twice.")
+            for hcode in dict.fromkeys(codes_):
                 if hcode not in by_code:
                     res.errors.append(f"{pw['name']}: {what} {hcode} isn't a province.")
                 elif not by_code[hcode]["sc"]:
                     res.errors.append(f"{pw['name']}: {what} {hcode} must be a supply center (set \"sc\": true).")
-        for hcode in pw.get("centers", pw["homes"]):
+        for hcode in dict.fromkeys(pw.get("centers", pw["homes"])):
             if hcode in homes_owner:
                 res.errors.append(f"{hcode} is a starting center of both {homes_owner[hcode]} and {pw['name']}.")
             elif hcode in by_code:
                 homes_owner[hcode] = pw["name"]
         if not pw["units"]:
             res.errors.append(f"{pw['name']} needs at least one starting unit.")
+        for hcode in dict.fromkeys(pw["homes"]):
+            if hcode in river_only and not spec["build_anywhere"]:
+                res.warnings.append(f"{pw['name']} can build fleets at {hcode}: it's a coast only because of a river link, "
+                                    "and fleets built there can only move along that river.")
+        n_centers = len(set(pw.get("centers", pw["homes"])))
+        if 0 < n_centers < len(pw["units"]):
+            gap = len(pw["units"]) - n_centers
+            res.warnings.append(f"{pw['name']} starts with {len(pw['units'])} units but only {n_centers} centers: unless it "
+                                f"gains {gap} center{'s' if gap > 1 else ''} in the first year, it disbands at the winter adjustment.")
         for u in pw["units"]:
             m = re.match(r"^([AF]) ([A-Z]{3})(?:/([A-Z]{2}))?$", u)
             if not m:

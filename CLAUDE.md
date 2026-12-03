@@ -5,7 +5,7 @@ Owner: Shravan (admin account; approves uploaded maps).
 
 ## Layout
 - `backend/` — FastAPI + SQLAlchemy 2 + the `diplomacy` adjudicator (AGPL). Python 3.12.
-  - `app/engine.py` — the ONLY module that talks to the rules engine.
+  - `app/engine.py` — the ONLY module in `app/` that talks to the rules engine. (Dev scripts in `scripts/` and tests may use it directly; `westeros_balance.py` even uses private convoy-cache internals, guarded.)
   - `app/service.py` — game lifecycle (start, adjudicate, deadlines, draws, press visibility).
   - `app/api.py` — auth, friends, games, orders, press. `app/variants_api.py` — map upload/review/AI.
   - `app/mapbuild.py` — uploaded map (mask PNG + spec) → engine `.map` text + render geometry + report.

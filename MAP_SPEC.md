@@ -18,6 +18,7 @@ Images are limited to 200–4096 px per side and 12 MB.
 
 ```yaml
 name: Toy Islands
+slug: toy-islands         # optional: the map's id in URLs (3–30 of a-z, 0-9, -); default = from the name
 description: Three kingdoms, three neutral centers and a mountain range nobody can cross.
 start_year: 1901          # default 1901
 victory: 4                # centers needed to win; default = more than half
@@ -28,7 +29,8 @@ powers:
   - name: SCARLET         # one word, 2–16 letters, NOT exactly 3 letters
     adjective: Scarlet
     color: "#c8453c"
-    homes: [AAA]          # home supply centers
+    homes: [AAA]          # home supply centers: where this power may build
+    # centers: [AAA]      # optional: centers owned at the start, when they differ from the homes
     units: ["F AAA"]      # A = army, F = fleet; fleets on split coasts: "F DDD/WC"
 
 provinces:
@@ -81,7 +83,9 @@ Rules that can't be expressed as map data are listed separately so players can f
 
 - Unknown or duplicate codes, names and colors, and colors too similar to tell apart.
 - Provinces missing from the picture, or with no neighbors.
-- Home centers that aren't supply centers or are shared, and units on illegal terrain.
+- Home centers that aren't supply centers or are listed twice, and units on illegal terrain.
+- A center that two powers own at the start. Two powers may share a home (both can build there while they hold it), but only when at least one of them sets `centers`, so each center still starts with one owner.
+- A power with an empty `centers` list. A power with more units than starting centers gets a warning, since it disbands at the first winter unless it gains centers.
 - A victory count above the number of supply centers.
 - Split coasts touching seas they don't border.
 - Anything the real adjudicator rejects. Every map is loaded by the engine, and a test turn is played before it can be submitted.

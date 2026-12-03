@@ -341,6 +341,10 @@ def _engine_setup(path: str) -> None:
     from diplomacy.utils import convoy_paths as cp
     if path in dm.CONVOYS_PATH_CACHE:
         return
+    if not hasattr(cp, "_build_convoy_paths_cache") or not hasattr(dm, "CONVOYS_PATH_CACHE"):
+        # private diplomacy internals (pinned at diplomacy==1.2.0); if a new version drops them, fall back to the
+        # engine's own convoy-path handling: slower, but still correct
+        return
     pk = path + ".convoys.pkl"
     if os.path.exists(pk):
         with open(pk, "rb") as f:

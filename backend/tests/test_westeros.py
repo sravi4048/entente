@@ -1,6 +1,5 @@
 """The committed Westeros upload sets build, load in the engine, and stay within the balance guardrails."""
 import sys
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -19,17 +18,18 @@ KEYS = list(ws.SCENARIOS)
 
 
 @pytest.fixture(scope="module")
-def built():
+def built(tmp_path_factory):
     """Build each committed upload set once: scenario key -> (spec, mapbuild.Result)."""
+    tmp = tmp_path_factory.mktemp("westeros")
     out = {}
     for k in KEYS:
         d = EX / k
         spec = yaml.safe_load((d / "spec.yaml").read_text())
         res = mapbuild.build(spec, (d / "mask.png").read_bytes(), has_display=True)
         if res.ok:
-            with tempfile.NamedTemporaryFile("w", suffix=".map", delete=False) as f:
-                f.write(res.map_text)
-            mapbuild.engine_check(f.name, res)
+            path = tmp / f"{k}.map"
+            path.write_text(res.map_text)
+            mapbuild.engine_check(str(path), res)
         out[k] = (spec, res)
     return out
 
@@ -71,14 +71,14 @@ def test_upload_matches_scenario(built, key):
     assert spec["adjacency"]["add"] == [list(x) for x in sc.get("adj_add", [])] + legs
 
 
-def test_build_sites_differ_from_starting_centers(built):
+def test_build_sites_differ_from_starting_centers(built, tmp_path):
     """adwd: Euron starts owning DEE but builds at HAL; Griff may build at Lannister's KIN once it holds it."""
     from diplomacy import Game
     _, res = built["adwd-9p"]
     assert "CENTERS PYK WYK DEE" in res.map_text
-    with tempfile.NamedTemporaryFile("w", suffix=".map", delete=False) as f:
-        f.write(res.map_text)
-    g = Game(map_name=f.name, rules=["NO_DEADLINE", "ALWAYS_WAIT", "IGNORE_ERRORS"])
+    path = tmp_path / "w.map"
+    path.write_text(res.map_text)
+    g = Game(map_name=str(path), rules=["NO_DEADLINE", "ALWAYS_WAIT", "IGNORE_ERRORS"])
     assert set(g.get_centers("EURON")) == {"PYK", "WYK", "DEE"}
     assert "HAL" in g.map.homes["EURON"] and "DEE" not in g.map.homes["EURON"]
     assert "KIN" in g.map.homes["GRIFF"] and "KIN" in g.get_centers("LANNISTER")
@@ -93,13 +93,13 @@ def test_home_rings_only_when_build_sites_differ(built):
         assert all("homes" not in p for p in built[key][1].geometry["powers"])
 
 
-def test_river_fleets_can_sail(built):
+def test_river_fleets_can_sail(built, tmp_path):
     """Inland river provinces are coasts the engine lets fleets move through."""
     from diplomacy import Game
     _, res = built["298-8p"]
-    with tempfile.NamedTemporaryFile("w", suffix=".map", delete=False) as f:
-        f.write(res.map_text)
-    g = Game(map_name=f.name, rules=["NO_DEADLINE", "ALWAYS_WAIT", "IGNORE_ERRORS"])
+    path = tmp_path / "w.map"
+    path.write_text(res.map_text)
+    g = Game(map_name=str(path), rules=["NO_DEADLINE", "ALWAYS_WAIT", "IGNORE_ERRORS"])
     po = g.get_all_possible_orders()
     assert "F MAI - HRN" in po["MAI"]
 

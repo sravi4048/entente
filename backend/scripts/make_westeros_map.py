@@ -601,7 +601,9 @@ def make_spec(codes, colors, scen):
     n_sc = len(scs)
     n_pw = len(scen["powers"])
     return {
-        "name": f"Westeros ({scen['subtitle']})" if scen.get("key") != "298-7p" else "Westeros",
+        # each scenario is its own variant on the site: distinct name, stable slug (westeros-298-7p, ...)
+        "name": f"Westeros ({scen.get('variant_name', scen['subtitle'])})",
+        "slug": f"westeros-{scen['key']}",
         "description": f"{scen['blurb']} {n_pw} players, {n_sc} centers, {n_sc // 2 + 1} to win.",
         "start_year": scen["year"],
         "victory": n_sc // 2 + 1,
@@ -1139,6 +1141,13 @@ def build_scenario(key: str, out_dir: str, art: bool = True, g=None) -> mapbuild
     res = mapbuild.build(spec, g["mask_png"], has_display=True)
     os.makedirs(out_dir, exist_ok=True)
     debug = os.environ.get("WESTEROS_DEBUG")
+    if res.errors:
+        # don't overwrite the committed upload files with a map that doesn't build
+        if debug:
+            with open(os.path.join(out_dir, "_report.json"), "w") as f:
+                json.dump(res.report(), f, indent=1)
+        print(f"[{key}] errors: {res.errors}")
+        raise SystemExit(f"[{key}] the map doesn't build; upload files in {out_dir} left unchanged")
     if res.ok:
         path = os.path.join(out_dir, "_engine.map")
         with open(path, "w") as f:

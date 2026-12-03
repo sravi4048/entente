@@ -594,6 +594,12 @@ export function MapGuide() {
             </tr>
             <tr>
               <td>
+                <code>slug</code>
+              </td>
+              <td>Optional: the map's id in links (3–30 lowercase letters, digits or dashes). Defaults to one made from the name.</td>
+            </tr>
+            <tr>
+              <td>
                 <code>provinces</code>
               </td>
               <td>
@@ -617,13 +623,13 @@ export function MapGuide() {
               </td>
               <td>
                 For each player: <code>name</code> (one word, not 3 letters long, e.g. <code>FRANCE</code>), <code>adjective</code>, <code>color</code>,{" "}
-                <code>homes</code> (their home supply centers) and starting <code>units</code> like <code>"A PAR"</code>, <code>"F BRE"</code>,{" "}
-                <code>"F STP/SC"</code>.
+                <code>homes</code> (their home supply centers, where they build) and starting <code>units</code> like <code>"A PAR"</code>, <code>"F BRE"</code>,{" "}
+                <code>"F STP/SC"</code>. Optional <code>centers</code>: the centers they own at the start, when these differ from the homes.
               </td>
             </tr>
             <tr>
               <td>Neutral centers</td>
-              <td>Automatic: every supply center that isn't anyone's home.</td>
+              <td>Automatic: every supply center that nobody owns at the start.</td>
             </tr>
             <tr>
               <td>

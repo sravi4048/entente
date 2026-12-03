@@ -1,9 +1,12 @@
 # Game layers for the Westeros map (see westeros_scenarios.py). Edited by hand or by
 # `westeros_balance.py --apply`; regenerate the upload files with make_westeros_map.py.
+# Careful: here `homes` = centers owned at the start and `builds` = build sites. The upload spec.yaml
+# uses `homes` for build sites and `centers` for starting centers.
 298-7p:
   title: WESTEROS
   year: 298
   subtitle: 298 AC
+  variant_name: "298 AC \xB7 seven kingdoms"
   blurb: The Seven Kingdoms in 298 AC. Stark, Greyjoy, Lannister, Arryn, Tyrell, Baratheon and Martell fight over a neutral
     Riverlands and Crownlands, with the Iron Throne at King's Landing.
   powers:
