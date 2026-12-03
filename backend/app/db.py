@@ -109,8 +109,13 @@ class Game(Base):
     invite_code: Mapped[str] = mapped_column(String(16), unique=True, index=True)
     assignment: Mapped[str] = mapped_column(String(16), default="random")  # random | choice
     press: Mapped[str] = mapped_column(String(16), default="full")  # full | public | none
-    # Minutes per phase. None = only advance when every player is ready.
+    # Minutes per phase on weekdays. None = only advance when every player is ready.
     deadline_minutes: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Minutes per phase for phases that start on Sat/Sun (in `timezone`). None = same as weekdays.
+    weekend_deadline_minutes: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    timezone: Mapped[str] = mapped_column(String(64), default="UTC")
+    # One-shot override set by the game admin: length of the next phase, then cleared.
+    next_deadline_minutes: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     variant: Mapped[str] = mapped_column(String(40), default="classic")
     # Custom variants: the exact map + geometry the game started with, so later edits
     # to the variant can never break a game in progress.
@@ -204,6 +209,9 @@ def _add_missing_columns() -> None:
         "variant": "VARCHAR(40) DEFAULT 'classic'",
         "map_text": "TEXT",
         "geometry_json": "TEXT",
+        "weekend_deadline_minutes": "INTEGER",
+        "timezone": "VARCHAR(64) DEFAULT 'UTC'",
+        "next_deadline_minutes": "INTEGER",
     }
     with engine.begin() as conn:
         for col, ddl in adds.items():

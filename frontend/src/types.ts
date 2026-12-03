@@ -21,6 +21,9 @@ export interface GameSummary {
   phase_label: string;
   deadline_at: string | null;
   deadline_minutes: number | null;
+  weekend_deadline_minutes: number | null;
+  timezone: string;
+  next_deadline_minutes: number | null;
   player_count: number;
   my_power: Power | null;
   my_centers: number | null;
@@ -74,6 +77,7 @@ export interface GameDetail extends GameSummary {
   press: "full" | "public" | "none";
   invite_code: string | null;
   is_creator: boolean;
+  can_admin: boolean;
   is_member: boolean;
   server_time: string;
   powers: Power[];

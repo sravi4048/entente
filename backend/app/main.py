@@ -25,7 +25,7 @@ async def deadline_loop() -> None:
         try:
             for gid in await run_in_threadpool(service.due_game_ids):
                 log.info("deadline reached for game %s", gid)
-                await run_in_threadpool(service.process_if_ready, gid, True)
+                await run_in_threadpool(service.process_if_ready, gid, True, True)
         except Exception:
             log.exception("deadline loop error")
         await asyncio.sleep(SCHEDULER_INTERVAL_SECONDS)

@@ -83,7 +83,7 @@ export default function FormingRoom({ game, meId, messages, onChange, onSend, on
           <div>
             <h2>{game.name}</h2>
             <p className="muted">
-              {game.variant && game.variant.slug !== "classic" && <>{game.variant.name} · </>}Waiting for players · {game.players.length}/{maxPlayers} joined · {deadlineLabel(game.deadline_minutes)} ·{" "}
+              {game.variant && game.variant.slug !== "classic" && <>{game.variant.name} · </>}Waiting for players · {game.players.length}/{maxPlayers} joined · {deadlineLabel(game.deadline_minutes, game.weekend_deadline_minutes)} ·{" "}
               {game.assignment === "random" ? "random powers" : "players pick powers"} ·{" "}
               {game.press === "full" ? "full press" : game.press === "public" ? "public press only" : "no press"}
             </p>
