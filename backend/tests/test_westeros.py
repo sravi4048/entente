@@ -8,7 +8,7 @@ import yaml
 from app import mapbuild
 
 ROOT = Path(__file__).resolve().parent.parent
-EX = ROOT / "app" / "examples" / "westeros"
+MAPS = ROOT / "app" / "maps"
 sys.path.insert(0, str(ROOT / "scripts"))
 import westeros_balance as wb  # noqa: E402
 import westeros_scenarios as ws  # noqa: E402
@@ -23,7 +23,7 @@ def built(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("westeros")
     out = {}
     for k in KEYS:
-        d = EX / k
+        d = MAPS / f"westeros-{k}"
         spec = yaml.safe_load((d / "spec.yaml").read_text())
         res = mapbuild.build(spec, (d / "mask.png").read_bytes(), has_display=True)
         if res.ok:

@@ -36,9 +36,12 @@ backend/
   app/mapbuild.py   uploaded map → engine .map + render geometry + validation report
   app/variants/     registry (built-in + uploaded), SVG→mask, AI rule interpreter
   app/variants_api.py  upload / review / AI / map-file endpoints
-  app/maps/         render data for the built-in variants
+  app/maps/<slug>/  one folder per variant, all deployed automatically: engine built-ins (variant.json +
+                    geometry.json) and maps built like an upload (spec.yaml + map.png + mask.png, e.g. Westeros)
+  app/seed.py       stores the spec.yaml maps as approved variants at startup
   app/examples/     the "Toy Islands" example map (served as upload templates)
-  scripts/build_builtin_maps.py  regenerates app/maps/ from the engine's SVGs
+  scripts/build_builtin_maps.py  regenerates the built-in folders from the engine's SVGs
+  scripts/make_westeros_map.py   regenerates app/maps/westeros-*/
   scripts/make_example_map.py    regenerates app/examples/toy-islands/
   tests/            end-to-end API tests: a full game, uploads, review, variants
 frontend/src/

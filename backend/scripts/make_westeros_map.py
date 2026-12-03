@@ -1,7 +1,7 @@
 """Generate the 'Westeros' variant as an upload-ready set (map.png + mask.png + spec.yaml).
 
     python scripts/make_westeros_map.py [--scenario K | --all] [--no-art] [out_dir]
-    # default out_dir: app/examples/westeros/ (one sub-directory per scenario in westeros_scenarios.py)
+    # default out_dir: app/maps/ (one folder per scenario, app/maps/westeros-<key>/, deployed as a variant)
 
 Geography comes from westeros_data/westeros_ref.json, a cropped extract of the
 fan-made GOT-Inspired-Map GIS data (cadaei, theMountainGoat and Tear; CC BY-NC-SA
@@ -24,6 +24,7 @@ import functools
 import io
 import json
 import os
+import shutil
 import sys
 
 import cv2
@@ -39,7 +40,7 @@ from westeros_scenarios import SCENARIOS  # noqa: E402
 
 GEOM_VERSION = 3  # bump when geometry code (not just the tables below) changes
 CACHE_DIR = os.path.join(os.path.dirname(__file__), ".westeros_cache")
-EXAMPLES = os.path.join(os.path.dirname(__file__), "..", "app", "examples", "westeros")
+MAPS_DIR = os.path.join(os.path.dirname(__file__), "..", "app", "maps")
 
 REF = json.load(open(os.path.join(os.path.dirname(__file__), "westeros_data", "westeros_ref.json")))
 LON0, LON1, LAT0, LAT1 = 0.0, 28.6, -12.2, 37.8
@@ -1170,6 +1171,7 @@ def build_scenario(key: str, out_dir: str, art: bool = True, g=None) -> mapbuild
               "# Geography derived from the GOT-Inspired-Map data (cadaei, theMountainGoat, Tear), CC BY-NC-SA 3.0.\n")
     with open(os.path.join(out_dir, "spec.yaml"), "w") as f:
         f.write(header + yaml.safe_dump(spec, sort_keys=False, allow_unicode=True, width=120))
+    shutil.copyfile(os.path.join(os.path.dirname(__file__), "westeros_data", "LICENSE.md"), os.path.join(out_dir, "LICENSE.md"))
     print(f"[{key}] errors: {res.errors}  warnings: {res.warnings}")
     print(f"[{key}] stats: {res.stats}")
     return res
@@ -1181,13 +1183,13 @@ def main(argv) -> None:
     ap.add_argument("--scenario", "-s", action="append", help=f"one of {list(SCENARIOS)} (repeatable)")
     ap.add_argument("--all", action="store_true", help="build every scenario")
     ap.add_argument("--no-art", action="store_true", help="skip map.png (fast check)")
-    ap.add_argument("out_dir", nargs="?", default=EXAMPLES, help="parent dir; each scenario goes in <out_dir>/<key>/")
+    ap.add_argument("out_dir", nargs="?", default=MAPS_DIR, help="parent dir; each scenario goes in <out_dir>/westeros-<key>/")
     a = ap.parse_args(argv)
     keys = list(SCENARIOS) if a.all else (a.scenario or ["298-7p"])
     g = geometry()
     base_graph(g)
     for k in keys:
-        build_scenario(k, os.path.join(a.out_dir, k), art=not a.no_art, g=g)
+        build_scenario(k, os.path.join(a.out_dir, f"westeros-{k}"), art=not a.no_art, g=g)
 
 
 if __name__ == "__main__":

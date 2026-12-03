@@ -10,9 +10,11 @@ Owner: Shravan (admin account; approves uploaded maps).
   - `app/api.py` — auth, friends, games, orders, press. `app/variants_api.py` — map upload/review/AI.
   - `app/mapbuild.py` — uploaded map (mask PNG + spec) → engine `.map` text + render geometry + report.
   - `app/variants/` — `registry.py` (built-in + uploaded variants), `mapgeom.py` (SVG → mask), `ai_rules.py`.
-  - `app/maps/` — render JSON for built-in variants (classic, ancmed, modern). Regenerate with `scripts/build_builtin_maps.py`.
-  - `app/examples/toy-islands/` — example upload (regenerate with `scripts/make_example_map.py`).
-  - `app/examples/westeros/<scenario>/` — Westeros uploads (298-7p, 298-8p, 298-9p, adwd-9p), all one geometry.
+  - `app/maps/<slug>/` — one folder per variant, named by its slug; every one deploys automatically. Two kinds:
+    engine built-ins (`classic`, `ancmed`, `modern`: `variant.json` + `geometry.json`, regenerate with
+    `scripts/build_builtin_maps.py`) and maps built like an upload (`spec.yaml` + `map.png` + `mask.png`, seeded by `app/seed.py`).
+  - `app/examples/toy-islands/` — the upload template the guide links to, not a variant (regenerate with `scripts/make_example_map.py`).
+  - `app/maps/westeros-<scenario>/` — Westeros (298-7p, 298-8p, 298-9p, adwd-9p), all one geometry.
     Geometry: `scripts/make_westeros_map.py` (cached in `scripts/.westeros_cache/`). Game layers (homes, units,
     centers, added links, `keep_neutral` locks): `scripts/westeros_scenarios.yaml`. Balance: `scripts/westeros_balance.py`
     (static metrics in ~2s; `--sim N` greedy-bot self-play; `--try="op; op"` scores hand-made packages, e.g.
@@ -46,9 +48,11 @@ CI (`.github/workflows/ci.yml`) runs the same checks on every push to `main` and
 - **No AI during play.** `ai_rules.py` only proposes map changes at review time; a human applies them. Adjudication stays deterministic.
 - **Games snapshot custom maps** (`games.map_text`, `games.geometry_json`) at start, so editing/unpublishing a variant never breaks a running game. Generated `.map` files are content-addressed under `DATA_DIR/maps/`.
 - Orders are private until the phase resolves; press is revealed to everyone when a game ends.
-- **Shipped maps** (`app/seed.py`): every `app/examples/westeros/<scenario>/` is built like an upload and stored as an
-  approved variant under its spec `slug`, owned by the admin, at startup (or when the first account signs up). It's
-  rebuilt only when its repo files change; an admin's unpublish sticks. Deleting one on the site brings it back on restart.
+- **Maps in code deploy automatically** (`app/seed.py`): every `app/maps/<slug>/spec.yaml` folder is built like an upload
+  and stored as an approved variant under the folder name, owned by the admin, at startup (or when the first account
+  signs up). To add a map, add a folder; spec `slug` (if set) must match the folder name. It's rebuilt only when its
+  repo files change; an admin's unpublish sticks; deleting one on the site brings it back on restart; a slug already
+  taken by someone's upload is skipped with an error in the log.
 - **Adjacency overlay** (`GET /games/{id}/adjacency`) is derived from the game's engine map (`engine.adjacency`), so every variant, uploaded ones included, gets it automatically.
 - **Sandbox** (`POST /games/{id}/sandbox`) is stateless: the client holds a one-phase engine snapshot and sends it back with orders; the server forces map + rules and saves nothing.
 - Auth is deliberately light: username/password + optional `SIGNUP_CODE`. Admin = `ADMIN_USERNAMES` or the first account.

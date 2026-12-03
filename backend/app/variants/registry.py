@@ -14,7 +14,10 @@ from sqlalchemy.orm import Session
 from ..config import MAPS_CACHE_DIR
 from ..db import Game, Variant
 
-BUILTIN_DIR = Path(__file__).resolve().parent.parent / "maps"
+# One folder per variant, named by its slug. A folder with variant.json + geometry.json is an engine built-in
+# (the rules engine ships its .map); a folder with spec.yaml + map.png + mask.png is built like an upload and
+# seeded into the variants table at startup (see app/seed.py).
+MAPS_DIR = Path(__file__).resolve().parent.parent / "maps"
 DEFAULT_SLUG = "classic"
 
 
@@ -51,12 +54,13 @@ class VariantRef:
 
 @lru_cache(maxsize=1)
 def _builtin_meta() -> Dict[str, dict]:
-    return json.loads((BUILTIN_DIR / "builtin.json").read_text())
+    metas = [(p.parent.name, json.loads(p.read_text())) for p in MAPS_DIR.glob("*/variant.json")]
+    return dict(sorted(metas, key=lambda sm: (sm[1].get("order", 999), sm[0])))
 
 
 @lru_cache(maxsize=16)
 def builtin_geometry(slug: str) -> dict:
-    return json.loads((BUILTIN_DIR / f"{slug}.json").read_text())
+    return json.loads((MAPS_DIR / slug / "geometry.json").read_text())
 
 
 @lru_cache(maxsize=16)

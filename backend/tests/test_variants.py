@@ -199,7 +199,7 @@ def test_westeros_scenarios_ship_as_separate_variants(users):
     from app import seed
     from app.db import SessionLocal, Variant
 
-    wx = EX.parent / "westeros"
+    maps = EX.parent.parent / "maps"
     want = {
         "westeros-298-7p": "Westeros (298 AC · seven kingdoms)",
         "westeros-298-8p": "Westeros (298 AC · eight kingdoms)",
@@ -225,8 +225,29 @@ def test_westeros_scenarios_ship_as_separate_variants(users):
     finally:
         db.close()
 
-    d = wx / "298-7p"
+    d = maps / "westeros-298-7p"
     r = c.post("/api/variants", files={"spec_file": ("spec.yaml", (d / "spec.yaml").read_bytes(), "text/yaml"),
                                        "image": ("map.png", (d / "map.png").read_bytes(), "image/png"),
                                        "mask": ("mask.png", (d / "mask.png").read_bytes(), "image/png")})
     assert r.status_code == 200 and r.json()["slug"] == "westeros-298-7p-2"
+
+
+def test_every_map_folder_deploys(users):
+    """app/maps/<slug>/ is either an engine built-in (variant.json) or a map built like an upload (spec.yaml),
+    and every spec.yaml folder is seeded under its folder name."""
+    from app import seed
+    from app.db import SessionLocal, Variant
+    from app.variants.registry import MAPS_DIR, builtin_slugs
+
+    folders = sorted(p for p in MAPS_DIR.iterdir() if p.is_dir() and not p.name.startswith(("_", ".")))
+    kinds = {p.name: ((p / "variant.json").exists(), (p / "spec.yaml").exists()) for p in folders}
+    assert all(a != b for a, b in kinds.values()), f"each folder needs exactly one of variant.json / spec.yaml: {kinds}"
+    assert builtin_slugs() == ["classic", "ancmed", "modern"]
+    for p in seed.seed_dirs():
+        assert yaml.safe_load((p / "spec.yaml").read_text()).get("slug", p.name) == p.name
+    db = SessionLocal()
+    try:
+        have = {v.slug: v.status for v in db.query(Variant).all()}
+    finally:
+        db.close()
+    assert {p.name for p in seed.seed_dirs()} <= set(have)

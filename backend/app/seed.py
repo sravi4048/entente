@@ -1,7 +1,7 @@
-"""Maps that ship with the code (app/examples/westeros/<scenario>/) become uploaded variants automatically.
+"""Maps added in code deploy automatically: every app/maps/<slug>/ folder with a spec.yaml becomes a variant.
 
-Each folder is built exactly like an upload (spec.yaml + map.png + mask.png) and stored under the spec's
-slug, owned by the admin and approved. Runs at startup and when the first account is created (a variant
+Each folder is built exactly like an upload (spec.yaml + map.png + mask.png) and stored under the folder's
+name as its slug, owned by the admin and approved. Runs at startup and when the first account is created (a variant
 needs an owner). A variant is rebuilt only when its files in the repo changed; an admin's unpublish sticks.
 Running games are unaffected either way: they snapshot the map when they start.
 """
@@ -16,9 +16,13 @@ from sqlalchemy.orm import Session
 
 from .db import User, Variant
 from .users import is_admin
+from .variants.registry import MAPS_DIR
 
 log = logging.getLogger("entente")
-SEED_DIRS = sorted((Path(__file__).resolve().parent / "examples" / "westeros").glob("*/spec.yaml"))
+
+
+def seed_dirs() -> List[Path]:
+    return sorted(p.parent for p in MAPS_DIR.glob("*/spec.yaml"))
 
 
 def _owner(db: Session) -> Optional[User]:
@@ -30,22 +34,27 @@ def seed_variants(db: Session) -> List[str]:
     """Create or refresh the shipped variants; returns the slugs written."""
     from .variants_api import build_from_upload  # late import: variants_api imports a lot
 
-    if not SEED_DIRS:
+    dirs = seed_dirs()
+    if not dirs:
         return []
     owner = _owner(db)
     if owner is None:
         log.info("seed: no accounts yet; shipped maps are added when the first one signs up")
         return []
     written = []
-    for spec_path in SEED_DIRS:
-        d = spec_path.parent
-        spec = yaml.safe_load(spec_path.read_text())
-        slug = spec.get("slug")
-        if not slug:
-            log.warning("seed: %s has no slug; skipped", d)
+    for d in dirs:
+        slug = d.name
+        spec = yaml.safe_load((d / "spec.yaml").read_text())
+        if spec.setdefault("slug", slug) != slug:  # mapbuild validates the slug's format
+            log.error("seed: %s/spec.yaml says slug %r; it must match the folder name", d.name, spec["slug"])
             continue
-        image, mask = (d / "map.png").read_bytes(), (d / "mask.png").read_bytes()
+        art = next((d / n for n in ("map.png", "map.jpg", "map.svg") if (d / n).exists()), None)
+        image = art.read_bytes() if art else None
+        mask = (d / "mask.png").read_bytes() if (d / "mask.png").exists() else None
         v = db.execute(select(Variant).where(Variant.slug == slug)).scalar_one_or_none()
+        if v and v.author_id != owner.id:
+            log.error("seed: slug %s is taken by a map someone uploaded; rename the folder", slug)
+            continue
         if v and v.mask_png == mask and v.image == image and json.loads(v.spec_json) == spec:
             continue
         built = build_from_upload(spec, image, mask)
