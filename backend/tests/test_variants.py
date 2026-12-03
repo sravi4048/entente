@@ -75,6 +75,16 @@ def test_upload_validation_errors(users):
     r = b.post("/api/variants", files=files_png(yaml.safe_dump(bad).encode()))
     errs = r.json()["detail"]["errors"]
     assert r.status_code == 422 and any("3 letters" in e for e in errs)
+    bad = yaml.safe_load((EX / "spec.yaml").read_text())
+    bad["slug"] = "Not a slug!"
+    errs = b.post("/api/variants", files=files_png(yaml.safe_dump(bad).encode())).json()["detail"]["errors"]
+    assert any("slug must be" in e for e in errs)
+    bad = yaml.safe_load((EX / "spec.yaml").read_text())
+    bad["powers"][0]["centers"] = []
+    bad["powers"][1]["homes"] = bad["powers"][1]["homes"] * 2
+    errs = b.post("/api/variants", files=files_png(yaml.safe_dump(bad).encode())).json()["detail"]["errors"]
+    assert any("centers" in e and bad["powers"][0]["name"] in e for e in errs)
+    assert any("twice" in e for e in errs)
 
 
 def test_upload_review_and_play(users, monkeypatch):
@@ -181,3 +191,31 @@ def test_multiple_signup_codes(monkeypatch):
     assert reg("erin", "wrong") == 403
     assert reg("erin", "JD-Vance") == 200
     assert reg("frank", "pope-francis's-devil") == 200
+
+
+def test_westeros_scenarios_upload_as_separate_variants(users):
+    """Each Westeros scenario becomes its own variant with a stable slug; re-uploading one doesn't clobber it."""
+    wx = EX.parent / "westeros"
+    b = users["carol"]
+
+    def files(k):
+        d = wx / k
+        return {"spec_file": ("spec.yaml", (d / "spec.yaml").read_bytes(), "text/yaml"),
+                "image": ("map.png", (d / "map.png").read_bytes(), "image/png"),
+                "mask": ("mask.png", (d / "mask.png").read_bytes(), "image/png")}
+
+    got = {}
+    for k in ("298-7p", "298-8p", "298-9p", "adwd-9p"):
+        r = b.post("/api/variants", files=files(k))
+        assert r.status_code == 200, r.text
+        got[r.json()["slug"]] = r.json()["name"]
+    assert got == {
+        "westeros-298-7p": "Westeros (298 AC · seven kingdoms)",
+        "westeros-298-8p": "Westeros (298 AC · eight kingdoms)",
+        "westeros-298-9p": "Westeros (298 AC · nine kingdoms)",
+        "westeros-adwd-9p": "Westeros (300 AC · A Dance with Dragons)",
+    }
+    assert {v["slug"] for v in b.get("/api/variants").json()["mine"]} >= set(got)
+    # a second upload without `replace` makes a new variant instead of overwriting the first
+    assert b.post("/api/variants", files=files("298-7p")).json()["slug"] == "westeros-298-7p-2"
+

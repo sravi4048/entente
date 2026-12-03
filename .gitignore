@@ -10,3 +10,4 @@ __pycache__/
 .env
 *.tsbuildinfo
 backups/
+backend/scripts/.westeros_cache/

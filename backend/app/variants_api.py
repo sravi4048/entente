@@ -329,7 +329,7 @@ async def upload_variant(
         if v.status == "rejected":
             v.status = "pending"
     else:
-        v = Variant(slug=_slugify(db, name), author_id=user.id, status="pending")
+        v = Variant(slug=_slugify(db, built["spec"].get("slug") or name), author_id=user.id, status="pending")
         db.add(v)
     v.name = name[:60]
     v.description = built["spec"].get("description", "")

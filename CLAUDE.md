@@ -5,13 +5,25 @@ Owner: Shravan (admin account; approves uploaded maps).
 
 ## Layout
 - `backend/` — FastAPI + SQLAlchemy 2 + the `diplomacy` adjudicator (AGPL). Python 3.12.
-  - `app/engine.py` — the ONLY module that talks to the rules engine.
+  - `app/engine.py` — the ONLY module in `app/` that talks to the rules engine. (Dev scripts in `scripts/` and tests may use it directly; `westeros_balance.py` even uses private convoy-cache internals, guarded.)
   - `app/service.py` — game lifecycle (start, adjudicate, deadlines, draws, press visibility).
   - `app/api.py` — auth, friends, games, orders, press. `app/variants_api.py` — map upload/review/AI.
   - `app/mapbuild.py` — uploaded map (mask PNG + spec) → engine `.map` text + render geometry + report.
   - `app/variants/` — `registry.py` (built-in + uploaded variants), `mapgeom.py` (SVG → mask), `ai_rules.py`.
   - `app/maps/` — render JSON for built-in variants (classic, ancmed, modern). Regenerate with `scripts/build_builtin_maps.py`.
   - `app/examples/toy-islands/` — example upload (regenerate with `scripts/make_example_map.py`).
+  - `app/examples/westeros/<scenario>/` — Westeros uploads (298-7p, 298-8p, 298-9p, adwd-9p), all one geometry.
+    Geometry: `scripts/make_westeros_map.py` (cached in `scripts/.westeros_cache/`). Game layers (homes, units,
+    centers, added links, `keep_neutral` locks): `scripts/westeros_scenarios.yaml`. Balance: `scripts/westeros_balance.py`
+    (static metrics in ~2s; `--sim N` greedy-bot self-play; `--try="op; op"` scores hand-made packages, e.g.
+    `+home TUL TWI; +unit TUL A TWI; -sc TAR; +river trident`; `--search --apply` hill-climbs, weaker). Bots are
+    greedy (nearest unowned center; convoy when clearly shorter, fleets ferry stranded armies; cover and
+    support-hold threatened home centers); `--allies` adds random non-aggression pairs. Central powers still
+    look worse than in human play.
+    After editing the YAML, rerun `make_westeros_map.py --all` (needs DejaVu Serif: Linux has it, else set
+    `WESTEROS_FONT_DIR`); `tests/test_westeros.py` checks they're in sync. Each scenario also gets `start.png`, a
+    preview with homes, centers and opening units drawn in (not uploaded; the site draws those itself).
+    `adjacency.png` draws every engine link (red army, blue fleet, green both; split coasts get their own NC/SC spots).
 - `frontend/` — React 19 + TS + Vite, no UI framework, hand-rolled CSS in `src/styles.css`.
   - `src/orders.ts` — `MapModel` (per-variant geometry helpers), power colors, order parsing.
   - `src/components/MapView.tsx` — renders any variant (incl. the adjacency overlay); `src/orderEntry.tsx` — click-to-order state machine shared by `src/pages/GamePage.tsx` and the sandbox.
@@ -20,7 +32,7 @@ Owner: Shravan (admin account; approves uploaded maps).
 
 ## Commands
 ```bash
-cd backend && pip install -r requirements-dev.txt && pytest -q          # 12 end-to-end API tests
+cd backend && pip install -r requirements-dev.txt && pytest -q          # API tests + Westeros map checks
 cd backend && uvicorn app.main:app --reload --port 8000
 cd frontend && npm install && npm run dev                               # :5173, proxies /api and /ws
 cd frontend && npx tsc -b && npm run build                              # FastAPI serves frontend/dist
