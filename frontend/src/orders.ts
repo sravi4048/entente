@@ -28,6 +28,8 @@ export interface MapData {
   scale?: number;
   style?: "flat" | "image";
   image?: string;
+  /** Set when the map changed after this game started: the game is drawn from its own copy, without art. */
+  notice?: string;
   provinces: Record<string, ProvinceInfo>;
   coasts: Record<string, { unit: [number, number]; disl: [number, number] }>;
   decor: { kind?: string; d: string; id?: string; fill?: string }[];

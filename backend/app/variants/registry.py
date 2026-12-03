@@ -77,14 +77,45 @@ def _builtin_map_text(slug: str) -> str:
     return (MAPS_DIR / slug / _builtin_meta()[slug]["map_file"]).read_text()
 
 
-def builtin_art(slug: str) -> Optional[Tuple[bytes, str]]:
-    """(bytes, media type) of a built-in's map image, if it has one."""
+@lru_cache(maxsize=None)
+def builtin_art(slug: str) -> Optional[Tuple[bytes, str, str]]:
+    """(bytes, media type, ETag) of a built-in's map image, if it has one. Read once per process."""
     if slug not in _builtin_meta():
         return None
     for name, media in _ART.items():
         if (MAPS_DIR / slug / name).exists():
-            return (MAPS_DIR / slug / name).read_bytes(), media
+            data = (MAPS_DIR / slug / name).read_bytes()
+            return data, media, f'"{slug}-{hashlib.sha1(data).hexdigest()[:12]}"'
     return None
+
+
+# What has to match for a game's saved map to line up with a built-in's current art.
+_LAYOUT_KEYS = ("width", "height", "provinces", "coasts", "decor")
+MAP_CHANGED_NOTICE = ("This map was updated after the game started. The game keeps the map it started with, drawn "
+                      "here without the artwork, which no longer lines up with it.")
+
+
+def layout_changed(old: dict, new: dict) -> bool:
+    return any(old.get(k) != new.get(k) for k in _LAYOUT_KEYS)
+
+
+def _art_lines_up(db: Session, geo: dict, slug: str) -> bool:
+    """Whether the art served at /variants/<slug>/image still matches a game's saved geometry."""
+    meta = _builtin_meta().get(slug)
+    if meta is not None:
+        return "map_file" not in meta or not layout_changed(geo, builtin_geometry(slug))
+    # an upload keeps its own art; a built-in whose folder was removed has none left
+    return db.execute(select(Variant.id).where(Variant.slug == slug)).first() is not None
+
+
+def games_on_changed_maps(db: Session) -> List[Game]:
+    """Running games whose built-in map has changed since they started (their art no longer lines up)."""
+    out = []
+    for g in db.execute(select(Game).where(Game.status == "active", Game.geometry_json.is_not(None))).scalars():
+        geo = json.loads(g.geometry_json)
+        if geo.get("style") == "image" and not _art_lines_up(db, geo, g.variant or DEFAULT_SLUG):
+            out.append(g)
+    return out
 
 
 @lru_cache(maxsize=16)
@@ -162,6 +193,8 @@ def can_play(ref: VariantRef, user_id: int, is_admin: bool) -> bool:
 def geometry_for_game(db: Session, game: Game) -> Optional[dict]:
     if game.geometry_json:
         geo = json.loads(game.geometry_json)
+        if geo.get("style") == "image" and not _art_lines_up(db, geo, game.variant or DEFAULT_SLUG):
+            geo = {**geo, "style": "flat", "notice": MAP_CHANGED_NOTICE}
     else:
         ref = resolve(db, game.variant or DEFAULT_SLUG)
         if not ref:

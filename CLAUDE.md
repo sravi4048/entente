@@ -56,7 +56,10 @@ CI (`.github/workflows/ci.yml`) runs the same checks on every push to `main` and
 - Orders are private until the phase resolves; press is revealed to everyone when a game ends.
 - **Maps in code are built-ins.** Export a folder into `app/maps/` and merge: no upload, no review, no database row,
   and nothing is built at runtime. The folder name is the slug. Games on them snapshot `map_text`/`geometry_json` like
-  uploads, so a later change to the folder can't break a running game.
+  uploads, so a later change to the folder can't break a running game. The art isn't snapshotted: if a deploy changes
+  a map's province shapes, running games on it are drawn without art and show a notice (`registry.geometry_for_game`),
+  the server logs them at startup, and `export_map.py` warns when an export changes the shapes. Each export records
+  `source_sha1`; `tests/test_variants.py` fails if `map_sources/` changed without a re-export.
   Maps people upload on the site still go through review (`variants` table).
 - **Adjacency overlay** (`GET /games/{id}/adjacency`) is derived from the game's engine map (`engine.adjacency`), so every variant, uploaded ones included, gets it automatically.
 - **Sandbox** (`POST /games/{id}/sandbox`) is stateless: the client holds a one-phase engine snapshot and sends it back with orders; the server forces map + rules and saves nothing.

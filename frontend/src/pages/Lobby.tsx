@@ -364,7 +364,7 @@ function VariantCard({ v, onPlay }: { v: VariantInfo; onPlay: () => void }) {
   }, [v.slug]);
   return (
     <div className="vcard card">
-      <a className="vthumb" href={v.builtin ? undefined : `#/maps/${v.slug}`}>
+      <a className="vthumb" href={`#/maps/${v.slug}`}>
         {map ? <MapView map={map} board={start} interactive={false} compact /> : <div className="thumb-ph" />}
       </a>
       <div className="vbody">
@@ -381,11 +381,9 @@ function VariantCard({ v, onPlay }: { v: VariantInfo; onPlay: () => void }) {
           <button className="btn small primary" onClick={onPlay}>
             New game
           </button>
-          {!v.builtin && (
-            <a className="btn small ghost" href={`#/maps/${v.slug}`}>
-              Details
-            </a>
-          )}
+          <a className="btn small ghost" href={`#/maps/${v.slug}`}>
+            Details
+          </a>
         </div>
       </div>
     </div>

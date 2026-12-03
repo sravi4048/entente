@@ -5,14 +5,19 @@
 A source dir holds spec.yaml + mask.png (and optionally map.png/map.jpg/map.svg; otherwise the art already in
 app/maps/<slug>/ is kept). Output, in app/maps/<slug>/ (slug = the source dir's name):
 
-    variant.json    name, description, rules, engine map file, victory, supply_centers
+    variant.json    name, description, rules, engine map file, victory, supply_centers, and a fingerprint
+                    of the sources (tests/test_variants.py checks it, so a forgotten export fails CI)
     geometry.json   what the browser draws (province outlines, unit spots, labels, colors)
     engine.map      the rules engine's map (provinces, adjacencies, powers, starting units)
 
-The build is the same one uploads go through (app/mapbuild.py). It refuses to write anything if the map has errors.
+The build is the same one uploads go through (app/mapbuild.py). It refuses to write anything if the map has errors,
+and warns when the province shapes change: games already running on the map keep their own copy, and after the
+deploy they're drawn without the artwork, which no longer lines up with it.
 """
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import os
 import shutil
@@ -28,11 +33,24 @@ from app import mapbuild  # noqa: E402
 
 MAPS_DIR = ROOT / "app" / "maps"
 ART = ("map.png", "map.jpg", "map.svg")
+LAYOUT_KEYS = ("width", "height", "provinces", "coasts", "decor")  # = registry._LAYOUT_KEYS
+
+
+def source_hash(spec: dict, mask_png: bytes) -> str:
+    """Fingerprint of a map's sources: the parsed spec and the mask's pixels (not its PNG encoding)."""
+    from PIL import Image
+
+    im = Image.open(io.BytesIO(mask_png)).convert("RGB")
+    h = hashlib.sha1(json.dumps(spec, sort_keys=True, ensure_ascii=False).encode())
+    h.update(repr(im.size).encode())
+    h.update(im.tobytes())
+    return h.hexdigest()[:16]
 
 
 def export(spec: dict, mask_png: bytes, out_dir: Path, art: Path | None = None) -> mapbuild.Result:
     """Build spec + mask and write variant.json, geometry.json and engine.map (and copy art) into out_dir."""
     slug = out_dir.name
+    fingerprint = source_hash(spec, mask_png)
     if spec.setdefault("slug", slug) != slug:
         raise SystemExit(f"{slug}: spec.yaml says slug {spec['slug']!r}; it must match the folder name")
     has_art = art is not None or any((out_dir / n).exists() for n in ART)
@@ -44,6 +62,14 @@ def export(spec: dict, mask_png: bytes, out_dir: Path, art: Path | None = None) 
             mapbuild.engine_check(f.name, res)
     if not res.ok:
         raise SystemExit(f"{slug}: the map doesn't build; nothing written. Errors: {res.errors}")
+    old_geo = out_dir / "geometry.json"
+    if old_geo.exists():
+        before = json.loads(old_geo.read_text())
+        changed = [k for k in LAYOUT_KEYS if before.get(k) != res.geometry.get(k)]
+        if changed:
+            print(f"{slug}: WARNING: the province shapes changed ({', '.join(changed)}). Games already running on "
+                  f"this map keep the map they started with; after this deploys they're drawn without the artwork, "
+                  f"which no longer lines up. Check for running games on {slug} before deploying.")
     out_dir.mkdir(parents=True, exist_ok=True)
     if art is not None and art.resolve() != (out_dir / art.name).resolve():
         for n in ART:  # one piece of art per map
@@ -60,6 +86,7 @@ def export(spec: dict, mask_png: bytes, out_dir: Path, art: Path | None = None) 
         meta["rules"] = spec["rules"].strip()
     if "order" in spec:
         meta["order"] = spec["order"]
+    meta["source_sha1"] = fingerprint
     (out_dir / "variant.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
     (out_dir / "geometry.json").write_text(json.dumps(res.geometry, separators=(",", ":")))
     (out_dir / "engine.map").write_text(res.map_text)

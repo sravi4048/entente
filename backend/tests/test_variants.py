@@ -193,7 +193,7 @@ def test_multiple_signup_codes(monkeypatch):
     assert reg("frank", "pope-francis's-devil") == 200
 
 
-def test_westeros_scenarios_are_builtin(users):
+def test_westeros_scenarios_are_builtin(users, monkeypatch):
     """Maps added in code (app/maps/<slug>/ with an engine.map) are built-ins: listed for everyone without
     review, with art, playable, snapshotted into games; a user's upload with the same slug gets a fresh one."""
     from app.db import SessionLocal, Variant
@@ -221,6 +221,9 @@ def test_westeros_scenarios_are_builtin(users):
     img = c.get(geo["image"])
     assert img.status_code == 200 and img.headers["content-type"] == "image/png" and img.content[:4] == b"\x89PNG"
     assert c.post("/api/variants/westeros-298-7p/review", json={"action": "unpublish"}).status_code == 403
+    assert c.get(geo["image"], headers={"If-None-Match": img.headers["etag"]}).status_code == 304
+    detail = c.get("/api/variants/westeros-298-7p").json()
+    assert detail["builtin"] and detail["has_image"] and "GOT-Inspired-Map" in detail["rules_text"]  # attribution
 
     g = a.post("/api/games", json={"name": "Seven", "variant": "westeros-298-7p", "deadline_minutes": None}).json()
     b.post(f"/api/games/code/{g['invite_code']}/join")
@@ -233,6 +236,22 @@ def test_westeros_scenarios_are_builtin(users):
         assert db.get(Game, g["id"]).map_text  # snapshotted, so editing the folder can't break the game
     finally:
         db.close()
+
+    # a later deploy changes the map's shapes: the game keeps its copy, drawn without the art, with a notice
+    from app.variants import registry
+    current = registry.builtin_geometry("westeros-298-7p")
+    moved = {**current, "provinces": {**current["provinces"], "WIN": {**current["provinces"]["WIN"], "d": "M0 0Z"}}}
+    monkeypatch.setattr(registry, "builtin_geometry", lambda slug: moved if slug == "westeros-298-7p" else current)
+    gm = a.get(f"/api/games/{g['id']}/map").json()
+    assert gm["style"] == "flat" and "image" not in gm and gm["notice"] == registry.MAP_CHANGED_NOTICE
+    assert gm["provinces"]["WIN"]["d"] == current["provinces"]["WIN"]["d"]  # still the game's own copy
+    db = SessionLocal()
+    try:
+        assert g["id"] in [x.id for x in registry.games_on_changed_maps(db)]
+    finally:
+        db.close()
+    monkeypatch.undo()
+    assert "notice" not in a.get(f"/api/games/{g['id']}/map").json()
 
     # a user's upload can't take a built-in's slug: it gets a fresh one and goes through review
     spec = yaml.safe_load((EX / "spec.yaml").read_text())
@@ -258,4 +277,15 @@ def test_every_map_folder_is_builtin(users):
         assert not (p / "spec.yaml").exists() and not (p / "mask.png").exists(), f"{p.name}: sources go in map_sources/"
     assert builtin_slugs()[:3] == ["classic", "ancmed", "modern"]
     assert set(builtin_slugs()) == {p.name for p in folders}
+    # an engine.map built-in was exported from its current sources (catches an edit without re-running export)
+    import sys
+    sys.path.insert(0, str(MAPS_DIR.parent.parent / "scripts"))
+    from export_map import source_hash
+    for p in folders:
+        meta = json.loads((p / "variant.json").read_text())
+        src = MAPS_DIR.parent.parent / "map_sources" / p.name
+        if "map_file" in meta and src.exists():
+            spec = yaml.safe_load((src / "spec.yaml").read_text())
+            assert meta.get("source_sha1") == source_hash(spec, (src / "mask.png").read_bytes()), \
+                f"{p.name}: map_sources changed since the last export; run scripts/export_map.py map_sources/{p.name}"
     assert {b["slug"] for b in users["carol"].get("/api/variants").json()["builtin"]} == {p.name for p in folders}
