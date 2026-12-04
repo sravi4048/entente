@@ -257,8 +257,21 @@ export function durationLabel(minutes: number): string {
   return `${minutes / 1440} day${minutes === 1440 ? "" : "s"}`;
 }
 
-export function deadlineLabel(minutes: number | null, weekend?: number | null): string {
+export interface PhaseSchedule {
+  deadline_minutes: number | null;
+  weekend_deadline_minutes?: number | null;
+  retreat_deadline_minutes?: number | null;
+  build_deadline_minutes?: number | null;
+}
+
+/** e.g. "2 days phases (3 days on weekends) · retreats 6 hr · builds 12 hr". */
+export function deadlineLabel(s: PhaseSchedule): string {
+  const minutes = s.deadline_minutes;
   if (!minutes) return "No deadline";
-  const base = `${durationLabel(minutes)} phases`;
-  return weekend && weekend !== minutes ? `${base} (${durationLabel(weekend)} on weekends)` : base;
+  const weekend = s.weekend_deadline_minutes;
+  let out = `${durationLabel(minutes)} phases`;
+  if (weekend && weekend !== minutes) out += ` (${durationLabel(weekend)} on weekends)`;
+  if (s.retreat_deadline_minutes) out += ` · retreats ${durationLabel(s.retreat_deadline_minutes)}`;
+  if (s.build_deadline_minutes) out += ` · builds ${durationLabel(s.build_deadline_minutes)}`;
+  return out;
 }

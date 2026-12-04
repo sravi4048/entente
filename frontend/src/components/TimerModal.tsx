@@ -49,6 +49,8 @@ export default function TimerModal({ game, skew, onClose, onChange, onError }: P
   }, [game.deadline_at]);
   const [weekday, setWeekday] = useState<number | null>(game.deadline_minutes);
   const [weekend, setWeekend] = useState<number | null>(game.weekend_deadline_minutes);
+  const [retreat, setRetreat] = useState<number | null>(game.retreat_deadline_minutes);
+  const [build, setBuild] = useState<number | null>(game.build_deadline_minutes);
   const [busy, setBusy] = useState(false);
 
   const send = async (body: Record<string, unknown>) => {
@@ -62,7 +64,13 @@ export default function TimerModal({ game, skew, onClose, onChange, onError }: P
     }
   };
 
-  const defaultsChanged = weekday !== game.deadline_minutes || (weekday ? weekend : null) !== game.weekend_deadline_minutes;
+  const schedule = {
+    deadline_minutes: weekday,
+    weekend_deadline_minutes: weekday ? weekend : null,
+    retreat_deadline_minutes: weekday ? retreat : null,
+    build_deadline_minutes: weekday ? build : null,
+  };
+  const defaultsChanged = (Object.keys(schedule) as (keyof typeof schedule)[]).some((k) => schedule[k] !== game[k]);
 
   return createPortal(
     <div className="modal-bg" onClick={onClose}>
@@ -101,7 +109,7 @@ export default function TimerModal({ game, skew, onClose, onChange, onError }: P
           <LengthSelect
             value={game.next_deadline_minutes}
             onChange={(v) => send({ next_deadline_minutes: v })}
-            empty={`Use the schedule (${deadlineLabel(game.deadline_minutes, game.weekend_deadline_minutes)})`}
+            empty={`Use the schedule (${deadlineLabel(game)})`}
           />
           <p className="muted small">A one-off length; the schedule takes over again afterwards.</p>
         </section>
@@ -109,21 +117,33 @@ export default function TimerModal({ game, skew, onClose, onChange, onError }: P
         <section>
           <h3>Schedule</h3>
           <label>
-            Weekdays
+            Movement · weekdays
             <LengthSelect value={weekday} onChange={setWeekday} empty="No clock — resolve when everyone's ready" />
           </label>
           {weekday && (
             <label>
-              Weekends
+              Movement · weekends
               <LengthSelect value={weekend} onChange={setWeekend} empty="Same as weekdays" />
               <small className="muted">For phases that start on Saturday or Sunday ({game.timezone}).</small>
+            </label>
+          )}
+          {weekday && (
+            <label>
+              Retreats
+              <LengthSelect value={retreat} onChange={setRetreat} empty="Same as movement" />
+            </label>
+          )}
+          {weekday && (
+            <label>
+              Builds
+              <LengthSelect value={build} onChange={setBuild} empty="Same as movement" />
             </label>
           )}
           <div className="row end">
             <button
               className="btn primary small"
               disabled={busy || !defaultsChanged}
-              onClick={() => send({ deadline_minutes: weekday, weekend_deadline_minutes: weekday ? weekend : null })}
+              onClick={() => send(schedule)}
             >
               Save schedule
             </button>

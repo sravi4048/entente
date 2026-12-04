@@ -193,6 +193,8 @@ class CreateGameIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     deadline_minutes: Optional[int] = Field(default=1440, ge=5, le=MAX_PHASE_MINUTES)
     weekend_deadline_minutes: Optional[int] = Field(default=None, ge=5, le=MAX_PHASE_MINUTES)
+    retreat_deadline_minutes: Optional[int] = Field(default=None, ge=5, le=MAX_PHASE_MINUTES)
+    build_deadline_minutes: Optional[int] = Field(default=None, ge=5, le=MAX_PHASE_MINUTES)
     timezone: str = Field(default="UTC", max_length=64)
     assignment: Literal["random", "choice"] = "random"
     press: Literal["full", "public", "none"] = "full"
@@ -240,6 +242,8 @@ def create_game(body: CreateGameIn, user: User = Depends(current_user), db: Sess
         press=body.press,
         deadline_minutes=body.deadline_minutes,
         weekend_deadline_minutes=body.weekend_deadline_minutes if body.deadline_minutes else None,
+        retreat_deadline_minutes=body.retreat_deadline_minutes if body.deadline_minutes else None,
+        build_deadline_minutes=body.build_deadline_minutes if body.deadline_minutes else None,
         timezone=_check_tz(body.timezone),
     )
     g.players.append(GamePlayer(user_id=user.id))
@@ -259,6 +263,8 @@ class TimerIn(BaseModel):
     # Defaults for all later phases.
     deadline_minutes: Optional[int] = Field(default=None, ge=5, le=MAX_PHASE_MINUTES)
     weekend_deadline_minutes: Optional[int] = Field(default=None, ge=5, le=MAX_PHASE_MINUTES)
+    retreat_deadline_minutes: Optional[int] = Field(default=None, ge=5, le=MAX_PHASE_MINUTES)
+    build_deadline_minutes: Optional[int] = Field(default=None, ge=5, le=MAX_PHASE_MINUTES)
     timezone: Optional[str] = Field(default=None, max_length=64)
     # The phase the admin is looking at; changes to the current phase are refused if it has moved on.
     phase: Optional[str] = Field(default=None, max_length=16)
@@ -285,8 +291,11 @@ def set_timer(gid: int, body: TimerIn, user: User = Depends(current_user), db: S
             g.deadline_minutes = body.deadline_minutes
             if not body.deadline_minutes:
                 g.weekend_deadline_minutes = None
-        if "weekend_deadline_minutes" in sent:
-            g.weekend_deadline_minutes = body.weekend_deadline_minutes if g.deadline_minutes else None
+                g.retreat_deadline_minutes = None
+                g.build_deadline_minutes = None
+        for field in ("weekend_deadline_minutes", "retreat_deadline_minutes", "build_deadline_minutes"):
+            if field in sent:
+                setattr(g, field, getattr(body, field) if g.deadline_minutes else None)
         if "timezone" in sent and body.timezone:
             g.timezone = _check_tz(body.timezone)
         if "next_deadline_minutes" in sent:
