@@ -4,6 +4,7 @@ import { PowerChip } from "../components/bits";
 import MapView, { ADJ_MARK, ADJ_STYLE, type AdjacencyLine, type DrawnOrder } from "../components/MapView";
 import { OrderControls, OrderSelect, useOrderEntry } from "../orderEntry";
 import { describeOrder, parseOrder, prov, titleCase, type MapModel, type ConvoyOptions } from "../orders";
+import { PHONE_QUERY, SheetHandle, useMedia, useSheet } from "../sheet";
 import type { BoardState } from "../types";
 
 // ------------------------------------------------------------------ adjacency
@@ -142,6 +143,8 @@ export function SandboxView({ gameId, map, startPhase, myPower, myOrders, adjace
   const [busy, setBusy] = useState(false);
   const [adjFocus, setAdjFocus] = useState<string | null>(null);
   const [origin, setOrigin] = useState<Origin | null>(null);
+  const phone = useMedia(PHONE_QUERY);
+  const sheet = useSheet(phone);
   // Read at call time, so "Start over" uses your real orders as they are now.
   const mineRef = useRef({ myPower, myOrders });
   mineRef.current = { myPower, myOrders };
@@ -266,6 +269,7 @@ export function SandboxView({ gameId, map, startPhase, myPower, myOrders, adjace
     // With the overlay on, a tap that isn't part of an order focuses that territory's links;
     // while ordering, the focus follows the selected unit instead.
     if (adjacency) setAdjFocus((f) => (ctl.usesClick(p) ? null : f === p ? null : p));
+    if (ctl.usesClick(p)) sheet.setState("peek");
     ctl.onProvince(p);
   };
 
@@ -311,7 +315,7 @@ export function SandboxView({ gameId, map, startPhase, myPower, myOrders, adjace
               {busy ? "Adjudicating…" : next ? "Re-adjudicate" : "Adjudicate"}
             </button>
             <button className="btn small ghost" onClick={onExit}>
-              Exit sandbox
+              Exit<span className="wide-only"> sandbox</span>
             </button>
           </div>
         </div>
@@ -322,6 +326,7 @@ export function SandboxView({ gameId, map, startPhase, myPower, myOrders, adjace
           highlights={ctl.highlights}
           selected={ctl.selectedProv}
           onProvinceClick={onProvince}
+          focusPower={myPower}
           adjacency={adjacency}
           adjFocus={adjacency ? adjFocus ?? ctl.selectedProv : null}
         />
@@ -329,9 +334,18 @@ export function SandboxView({ gameId, map, startPhase, myPower, myOrders, adjace
         <OrderControls ctl={ctl} phaseType={phaseType} unitLabel={(u) => map.unitLabel(u)} />
       </div>
 
-      <aside className="side">
+      <aside className={`side${sheet.className}`} ref={sheet.ref} style={sheet.style}>
+        <SheetHandle sheet={sheet} label="sandbox orders" />
+        {phone && (
+          <div className="sheet-title" onClick={() => sheet.setState((s) => (s === "peek" ? "half" : "peek"))}>
+            Sandbox orders
+            <span className="muted small">
+              Step {idx + 1} of {steps.length}
+            </span>
+          </div>
+        )}
         <div className="tabbody">
-          <div className="orders-head">
+          <div className="orders-head sb-head">
             <h3 style={{ margin: 0 }}>Sandbox</h3>
             <span className="muted small">
               Step {idx + 1} of {steps.length}
@@ -366,7 +380,12 @@ export function SandboxView({ gameId, map, startPhase, myPower, myOrders, adjace
                         const failed = !!o && !!next && failedFrom(next.snap.last?.results, unit);
                         return (
                           <li key={loc} className={(o ? "" : "unset") + (failed ? " sb-failed" : "")}>
-                            <button className="olink ounit" onClick={() => ctl.setEntry({ mode: "unit", loc })} title="Show on the map">
+                            <button className="olink ounit" onClick={() => {
+                              sheet.setState("peek");
+                              ctl.setEntry({ mode: "unit", loc });
+                            }}
+                            title="Show on the map"
+                          >
                               {map.unitLabel(unit)}
                             </button>
                             <OrderSelect

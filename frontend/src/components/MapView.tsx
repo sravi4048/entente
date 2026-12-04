@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { MapModel, mix, parseOrder, powerColor, prov } from "../orders";
 import type { BoardState } from "../types";
 
@@ -25,6 +25,8 @@ interface Props {
   board?: BoardState | null;
   orders?: DrawnOrder[];
   highlights?: Set<string>;
+  /** When the starting view can't show the whole map, centre it on this power's units. */
+  focusPower?: string | null;
   selected?: string | null;
   onProvinceClick?: (province: string) => void;
   interactive?: boolean;
@@ -279,7 +281,7 @@ function AdjacencyOverlay({ map, adjacency, focus }: { map: MapModel; adjacency:
   );
 }
 
-export default function MapView({ map, board, orders = [], highlights, selected, onProvinceClick, interactive = true, compact, adjacency, adjFocus, showLabels }: Props) {
+export default function MapView({ map, board, orders = [], highlights, selected, onProvinceClick, interactive = true, compact, adjacency, adjFocus, showLabels, focusPower }: Props) {
   const geo = map.geo;
   const W = geo.width;
   const H = geo.height;
@@ -291,11 +293,26 @@ export default function MapView({ map, board, orders = [], highlights, selected,
 
   const svgRef = useRef<SVGSVGElement>(null);
   const [view, setView] = useState<View>(FULL);
-  useEffect(() => setView(FULL), [FULL]);
+  // The starting view: the whole map, or on a box much taller than the map (a phone held upright) the map's full
+  // height, centred on your units, so it fills the screen and you pan sideways.
+  const home = useCallback((): View => {
+    const r = svgRef.current?.getBoundingClientRect();
+    // Only when the whole map would leave a third or more of the box empty: a desktop board stays as it was.
+    if (!interactive || compact || !r || !r.width || r.height / r.width < (1.5 * H) / W) return FULL;
+    const w = Math.max((H * r.width) / r.height, minW);
+    const h = (w / W) * H;
+    const mine = (board?.units[focusPower ?? ""] ?? []).map((u) => map.posOf(u.replace("*", "").split(" ")[1])[0]);
+    const cx = mine.length ? (Math.min(...mine) + Math.max(...mine)) / 2 : W / 2;
+    return { x: Math.min(Math.max(cx - w / 2, 0), W - w), y: (H - h) / 2, w, h };
+    // Only the power's starting spots matter: re-centring on every board change would yank the view around.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [FULL, W, H, minW, interactive, compact, focusPower, map]);
+  useEffect(() => setView(home()), [home]);
   const drag = useRef<{ id: number; x: number; y: number; view: View; moved: boolean } | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ dist: number; view: View; mid: { x: number; y: number } } | null>(null);
   const movedRecently = useRef(false);
+  const lastPointer = useRef("mouse");
 
   const owner = useMemo(() => {
     const m: Record<string, string> = {};
@@ -390,6 +407,7 @@ export default function MapView({ map, board, orders = [], highlights, selected,
   };
 
   const onPointerDown = (e: RPointerEvent) => {
+    lastPointer.current = e.pointerType;
     if (!interactive) return;
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.current.size === 2) {
@@ -434,12 +452,37 @@ export default function MapView({ map, board, orders = [], highlights, selected,
     window.setTimeout(() => (movedRecently.current = false), 0);
   };
 
-  const click = (p: string) => {
-    if (movedRecently.current) return;
-    onProvinceClick?.(p);
+  const click = (e: RMouseEvent) => {
+    if (!onProvinceClick || movedRecently.current) return;
+    // One handler for the whole map, so a finger that lands between shapes still finds what's near it.
+    const p = (e.target as Element).closest?.("[data-prov]")?.getAttribute("data-prov") ?? "";
+    const target = lastPointer.current === "touch" ? fingerTarget(p, e) : p;
+    if (target) onProvinceClick(target);
   };
 
-  const zoomed = view.w < W - 1;
+  /** A fingertip covers several small provinces. Of the places a tap can act on (the highlighted ones and the
+   * units), take the one whose marker is under the finger. When more than one is, zoom in there instead (the tap
+   * selects nothing); once fully zoomed, take the tapped province or the nearest marker. */
+  const fingerTarget = (p: string, e: { clientX: number; clientY: number }): string | null => {
+    const targets = new Set([...(highlights ?? []), ...[...unitPos.keys()].map((key) => key.replace("*", ""))]);
+    const at = toSvg(e.clientX, e.clientY);
+    const reach = 24 * scaleNow(); // CSS px → map units
+    const near = new Map<string, number>();
+    for (const t of targets) {
+      const [x, y] = unitPos.get(t) ?? map.posOf(t);
+      const d = Math.hypot(x - at.x, y - at.y);
+      if (d <= reach) near.set(t, d);
+    }
+    if (targets.has(p)) near.set(p, 0);
+    if (near.size <= 1) return near.size ? [...near.keys()][0] : p;
+    if (view.w > minW + 1) {
+      zoomAt(1 / 2.5, at);
+      return null;
+    }
+    return [...near].sort((a, b) => a[1] - b[1])[0][0];
+  };
+
+  const zoomed = view.w < home().w - 1 || Math.abs(view.x - home().x) > 1;
   const powersInPlay = useMemo(() => {
     const s = new Set<string>(geo.powers.map((p) => p.name));
     for (const p of Object.keys(board?.units ?? {})) s.add(p);
@@ -460,6 +503,7 @@ export default function MapView({ map, board, orders = [], highlights, selected,
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onClick={click}
         style={{ touchAction: interactive ? "none" : "auto" }}
       >
         <defs>
@@ -574,7 +618,7 @@ export default function MapView({ map, board, orders = [], highlights, selected,
         {onProvinceClick && (
           <g transform={`translate(${OX} ${OY})`}>
             {Object.entries(geo.provinces).map(([id, p]) => (
-              <path key={id} d={p.d} fill="transparent" className="hit" onClick={() => click(id)}>
+              <path key={id} d={p.d} fill="transparent" className="hit" data-prov={id}>
                 <title>{p.name}</title>
               </path>
             ))}
@@ -590,7 +634,7 @@ export default function MapView({ map, board, orders = [], highlights, selected,
             −
           </button>
           {zoomed && (
-            <button onClick={() => setView(FULL)} aria-label="Reset zoom" className="reset">
+            <button onClick={() => setView(home())} aria-label="Reset zoom" className="reset">
               ⤢
             </button>
           )}

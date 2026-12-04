@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { Countdown, PowerChip, Toast } from "../components/bits";
 import FormingRoom from "../components/FormingRoom";
@@ -10,6 +10,7 @@ import { useLive } from "../live";
 import { OrderControls, OrderSelect, useOrderEntry } from "../orderEntry";
 import { describeOrder, parseOrder, powerAdj, prov, titleCase, useMap } from "../orders";
 import type { GameDetail, HistoryPhase, Message, UserBrief } from "../types";
+import { PHONE_QUERY, SheetHandle, useMedia, useSheet } from "../sheet";
 import { AdjacencyLegend, SandboxView, useAdjacency } from "./Sandbox";
 
 type Tab = "orders" | "press" | "powers" | "history";
@@ -133,6 +134,15 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
   const [showAdj, setShowAdj] = useState(false);
   const [adjFocus, setAdjFocus] = useState<string | null>(null);
   const adjacency = useAdjacency(gameId, showAdj, setError);
+  const phone = useMedia(PHONE_QUERY);
+  const sheet = useSheet(phone);
+  // On a phone the side panel is a bottom sheet over the map: anything aimed at the map tucks it away.
+  const showMap = () => sheet.setState("peek");
+  const openTab = (t: Tab) => {
+    if (phone && t === tab && sheet.state !== "peek") sheet.setState("peek");
+    else if (phone) sheet.setState((s) => (t === "press" ? "full" : s === "peek" ? "half" : s));
+    setTab(t);
+  };
 
   const ctl = useOrderEntry({
     enabled: active && !viewingHistory && !!myPower && !sandbox,
@@ -153,6 +163,7 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
     // With the overlay on, a tap that isn't part of an order focuses that territory's links;
     // while ordering, the focus follows the selected unit instead.
     if (showAdj) setAdjFocus((f) => (ctl.usesClick(p) ? null : f === p ? null : p));
+    if (ctl.usesClick(p)) showMap();
     ctl.onProvince(p);
   };
 
@@ -307,6 +318,7 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
             highlights={ctl.highlights}
             selected={ctl.selectedProv}
             onProvinceClick={onProvince}
+          focusPower={myPower}
             adjacency={showAdj ? adjacency : undefined}
             adjFocus={showAdj ? adjFocus ?? ctl.selectedProv : null}
           />
@@ -314,12 +326,13 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
           {!viewingHistory && <OrderControls ctl={ctl} phaseType={phaseType} unitLabel={unitLabel} />}
         </div>
 
-        <aside className="side">
+        <aside className={`side${sheet.className}`} ref={sheet.ref} style={sheet.style}>
+          <SheetHandle sheet={sheet} label="panel" />
           <nav className="tabs">
             {(["orders", "press", "powers", "history"] as Tab[]).map((t) => (
-              <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
+              <button key={t} className={tab === t ? "on" : ""} onClick={() => openTab(t)}>
                 {t === "orders" ? "Orders" : t === "press" ? "Press" : t === "powers" ? "Powers" : "History"}
-                {t === "press" && unread > 0 && tab !== "press" && <span className="badge">{unread}</span>}
+                {t === "press" && unread > 0 && (tab !== "press" || sheet.state === "peek") && <span className="badge">{unread}</span>}
               </button>
             ))}
           </nav>
@@ -338,6 +351,7 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
                 unitLabel={unitLabel}
                 onSelect={(loc) => {
                   setViewPhase(null);
+                  showMap();
                   ctl.setEntry({ mode: "unit", loc });
                 }}
                 listOpts={ctl.listOpts}
@@ -351,7 +365,7 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
               />
             </div>
             <div style={{ display: tab === "press" ? "block" : "none" }} className="fill">
-              <PressPanel game={game} messages={messages} onSend={sendMessage} onUnread={setUnread} active={tab === "press"} />
+              <PressPanel game={game} messages={messages} onSend={sendMessage} onUnread={setUnread} active={tab === "press" && sheet.state !== "peek"} />
             </div>
             {tab === "powers" && <PowersPanel game={game} board={shownBoard} />}
             {tab === "history" && (
@@ -364,6 +378,7 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
                     onClick={() => {
                       setViewPhase(h);
                       ctl.reset();
+                      showMap();
                     }}
                   >
                     {h}
@@ -408,6 +423,8 @@ function TopBar({
   onError: (m: string) => void;
 }) {
   const [timer, setTimer] = useState(false);
+  const phone = useMedia(PHONE_QUERY);
+  const canTimer = game.can_admin && game.status !== "finished";
   const deleteGame = async () => {
     const stage = game.status === "forming" ? "" : game.status === "active" ? " It's in progress." : " It's finished.";
     if (!confirm(`Delete "${game.name}" for every player?${stage} Its orders, press and history are gone for good.`)) return;
@@ -421,7 +438,7 @@ function TopBar({
   return (
     <header className="topbar">
       <a href="#/" className="back" aria-label="Back to lobby">
-        ‹ Games
+        {phone ? "‹" : "‹ Games"}
       </a>
       <div className="title">
         <strong>{game.name}</strong>
@@ -429,20 +446,54 @@ function TopBar({
       </div>
       <div className="right">
         {game.status === "active" && <Countdown deadline={game.deadline_at} skew={skew} />}
-        {game.can_admin && game.status !== "finished" && (
+        {!phone && canTimer && (
           <button className="btn ghost small" onClick={() => setTimer(true)} title="Adjust the move timer">
             Timer
           </button>
         )}
-        {isAdmin && (
+        {!phone && isAdmin && (
           <button className="btn ghost small danger" onClick={deleteGame} title="Site admins: delete this game for everyone">
             Delete game
           </button>
         )}
         {game.my_power && <PowerChip power={game.my_power} />}
+        {phone && (canTimer || isAdmin) && (
+          <TopMenu>
+            {canTimer && <button onClick={() => setTimer(true)}>Move timer…</button>}
+            {isAdmin && (
+              <button className="danger" onClick={deleteGame}>
+                Delete game…
+              </button>
+            )}
+          </TopMenu>
+        )}
       </div>
       {timer && <TimerModal game={game} skew={skew} onClose={() => setTimer(false)} onChange={onChange} onError={onError} />}
     </header>
+  );
+}
+
+/** A "⋯" button with a drop-down of actions; a tap anywhere else or a pick closes it. */
+function TopMenu({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => ref.current?.contains(e.target as Node) || setOpen(false);
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
+  return (
+    <div className="menu-wrap" ref={ref}>
+      <button className="btn ghost small" aria-label="More actions" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        ⋯
+      </button>
+      {open && (
+        <div className="menu" role="menu" onClick={() => setOpen(false)}>
+          {children}
+        </div>
+      )}
+    </div>
   );
 }
 
