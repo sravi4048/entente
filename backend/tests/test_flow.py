@@ -243,6 +243,36 @@ def test_timer_controls(clients):
     assert g["deadline_minutes"] == 720 and g["weekend_deadline_minutes"] is None
 
 
+def test_phase_lengths_by_kind(clients):
+    """Retreats and builds can run on their own clock; movement keeps the weekday/weekend schedule."""
+    from datetime import datetime, timezone
+
+    a = clients["alice"]
+    g = a.post("/api/games", json={"name": "Kinds", "deadline_minutes": 2880, "weekend_deadline_minutes": 4320,
+                                    "retreat_deadline_minutes": 360, "build_deadline_minutes": 720,
+                                    "timezone": "UTC"}).json()
+    gid = g["id"]
+    assert g["retreat_deadline_minutes"] == 360 and g["build_deadline_minutes"] == 720
+    wed, sat = datetime(2026, 12, 2, 12, tzinfo=timezone.utc), datetime(2026, 12, 5, 12, tzinfo=timezone.utc)
+    db = SessionLocal()
+    game = db.get(Game, gid)
+    for phase, at, want in [("S1901M", wed, 2880), ("F1901M", sat, 4320), ("F1901R", sat, 360),
+                            ("W1901A", wed, 720), ("W1901A", sat, 720)]:
+        game.phase = phase
+        assert service.phase_minutes(game, at) == want, phase
+    game.build_deadline_minutes = None  # unset → falls back to the movement schedule
+    game.phase = "W1901A"
+    assert service.phase_minutes(game, sat) == 4320
+    db.rollback()
+    db.close()
+
+    g = a.post(f"/api/games/{gid}/timer", json={"retreat_deadline_minutes": None, "build_deadline_minutes": 60}).json()
+    assert g["retreat_deadline_minutes"] is None and g["build_deadline_minutes"] == 60 and g["deadline_minutes"] == 2880
+    # turning the clock off clears the per-kind lengths too
+    g = a.post(f"/api/games/{gid}/timer", json={"deadline_minutes": None}).json()
+    assert g["build_deadline_minutes"] is None and g["weekend_deadline_minutes"] is None
+
+
 def test_routeless_convoy_is_void_in_a_real_game(clients):
     """Order entry offers convoys from any coast to any coast; the server accepts them and adjudication decides."""
     a, b = clients["alice"], clients["bob"]

@@ -23,6 +23,8 @@ export interface GameSummary {
   deadline_at: string | null;
   deadline_minutes: number | null;
   weekend_deadline_minutes: number | null;
+  retreat_deadline_minutes: number | null;
+  build_deadline_minutes: number | null;
   timezone: string;
   next_deadline_minutes: number | null;
   player_count: number;

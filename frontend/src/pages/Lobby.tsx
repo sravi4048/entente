@@ -175,7 +175,7 @@ export default function Lobby({ me, onLogout, pane }: { me: UserBrief; onLogout:
                         <strong>{i.game.name}</strong>
                         <div className="muted small">
                           from {i.inviter.display_name} · {i.game.variant?.name ?? "Classic"} · {i.game.player_count}/{i.game.variant?.players ?? 7} players ·{" "}
-                          {deadlineLabel(i.game.deadline_minutes, i.game.weekend_deadline_minutes)}
+                          {deadlineLabel(i.game)}
                         </div>
                       </div>
                       <div className="row gap">
@@ -465,6 +465,8 @@ function CreateGame({ initial, variants, onClose, onError }: { initial: string; 
   const [variant, setVariant] = useState(initial);
   const [deadline, setDeadline] = useState<number | null>(1440);
   const [weekend, setWeekend] = useState<number | null>(null);
+  const [retreat, setRetreat] = useState<number | null>(null);
+  const [build, setBuild] = useState<number | null>(null);
   const [assignment, setAssignment] = useState<"random" | "choice">("random");
   const [press, setPress] = useState<"full" | "public" | "none">("full");
   const [busy, setBusy] = useState(false);
@@ -478,6 +480,8 @@ function CreateGame({ initial, variants, onClose, onError }: { initial: string; 
         variant,
         deadline_minutes: deadline,
         weekend_deadline_minutes: deadline ? weekend : null,
+        retreat_deadline_minutes: deadline ? retreat : null,
+        build_deadline_minutes: deadline ? build : null,
         timezone: localTimeZone(),
         assignment,
         press,
@@ -516,7 +520,7 @@ function CreateGame({ initial, variants, onClose, onError }: { initial: string; 
           {chosen && <small className="muted">{chosen.description}</small>}
         </label>
         <label>
-          Phase length (weekdays)
+          Movement phases (weekdays)
           <select value={deadline ?? ""} onChange={(e) => setDeadline(e.target.value ? Number(e.target.value) : null)}>
             <option value="">No clock — resolve when everyone's ready</option>
             {PHASE_LENGTHS.map((d) => (
@@ -528,7 +532,7 @@ function CreateGame({ initial, variants, onClose, onError }: { initial: string; 
         </label>
         {deadline && (
           <label>
-            Phase length (weekends)
+            Movement phases (weekends)
             <select value={weekend ?? ""} onChange={(e) => setWeekend(e.target.value ? Number(e.target.value) : null)}>
               <option value="">Same as weekdays</option>
               {PHASE_LENGTHS.map((d) => (
@@ -538,8 +542,36 @@ function CreateGame({ initial, variants, onClose, onError }: { initial: string; 
               ))}
             </select>
             <small className="muted">
-              Used for phases that start on Saturday or Sunday ({localTimeZone()}). A phase resolves early as soon as everyone marks ready, and
-              you can change the clock any turn from inside the game.
+              Used for phases that start on Saturday or Sunday ({localTimeZone()}).
+            </small>
+          </label>
+        )}
+        {deadline && (
+          <label>
+            Retreats
+            <select value={retreat ?? ""} onChange={(e) => setRetreat(e.target.value ? Number(e.target.value) : null)}>
+              <option value="">Same as movement</option>
+              {PHASE_LENGTHS.map((d) => (
+                <option key={d.value} value={d.value}>
+                  {d.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {deadline && (
+          <label>
+            Builds
+            <select value={build ?? ""} onChange={(e) => setBuild(e.target.value ? Number(e.target.value) : null)}>
+              <option value="">Same as movement</option>
+              {PHASE_LENGTHS.map((d) => (
+                <option key={d.value} value={d.value}>
+                  {d.label}
+                </option>
+              ))}
+            </select>
+            <small className="muted">
+              A phase resolves early as soon as everyone marks ready, and you can change the clock any turn from inside the game.
             </small>
           </label>
         )}

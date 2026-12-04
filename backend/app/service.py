@@ -48,10 +48,25 @@ def is_weekend(game: Game, at: datetime) -> bool:
     return at.astimezone(_zone(game)).weekday() >= 5
 
 
+def phase_kind(phase: Optional[str]) -> str:
+    """'movement', 'retreat' or 'build' from an engine phase name like S1901M / F1901R / W1901A."""
+    last = (phase or "")[-1:].upper()
+    return {"R": "retreat", "A": "build"}.get(last, "movement")
+
+
 def phase_minutes(game: Game, start: datetime) -> Optional[int]:
-    """Default phase length for a phase starting at `start` (weekday vs weekend schedule)."""
+    """Default length of the game's current phase, starting at `start`.
+
+    Retreats and builds use their own length when one is set; otherwise (and for movement
+    phases) the weekday/weekend schedule applies. No clock at all if `deadline_minutes` is unset.
+    """
     if not game.deadline_minutes:
         return None
+    kind = phase_kind(game.phase)
+    if kind == "retreat" and game.retreat_deadline_minutes:
+        return game.retreat_deadline_minutes
+    if kind == "build" and game.build_deadline_minutes:
+        return game.build_deadline_minutes
     if game.weekend_deadline_minutes and is_weekend(game, start):
         return game.weekend_deadline_minutes
     return game.deadline_minutes
@@ -108,6 +123,8 @@ def serialize_summary(game: Game, user_id: int) -> dict:
         "deadline_at": game.deadline_at,
         "deadline_minutes": game.deadline_minutes,
         "weekend_deadline_minutes": game.weekend_deadline_minutes,
+        "retreat_deadline_minutes": game.retreat_deadline_minutes,
+        "build_deadline_minutes": game.build_deadline_minutes,
         "timezone": game.timezone or "UTC",
         "next_deadline_minutes": game.next_deadline_minutes,
         "player_count": len(game.players),

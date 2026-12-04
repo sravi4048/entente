@@ -113,6 +113,9 @@ class Game(Base):
     deadline_minutes: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     # Minutes per phase for phases that start on Sat/Sun (in `timezone`). None = same as weekdays.
     weekend_deadline_minutes: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Minutes for retreat (…R) and build/adjustment (…A) phases. None = same as movement phases.
+    retreat_deadline_minutes: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    build_deadline_minutes: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     timezone: Mapped[str] = mapped_column(String(64), default="UTC")
     # One-shot override set by the game admin: length of the next phase, then cleared.
     next_deadline_minutes: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
@@ -212,6 +215,8 @@ def _add_missing_columns() -> None:
         "weekend_deadline_minutes": "INTEGER",
         "timezone": "VARCHAR(64) DEFAULT 'UTC'",
         "next_deadline_minutes": "INTEGER",
+        "retreat_deadline_minutes": "INTEGER",
+        "build_deadline_minutes": "INTEGER",
     }
     with engine.begin() as conn:
         for col, ddl in adds.items():
