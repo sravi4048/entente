@@ -10,6 +10,7 @@ import { useLive } from "../live";
 import { OrderControls, OrderSelect, useOrderEntry } from "../orderEntry";
 import { describeOrder, parseOrder, powerAdj, prov, titleCase, useMap } from "../orders";
 import type { GameDetail, HistoryPhase, Message, UserBrief } from "../types";
+import DeleteGameModal from "../components/DeleteGameModal";
 import { PHONE_QUERY, SheetHandle, useMedia, useSheet } from "../sheet";
 import { AdjacencyLegend, SandboxView, useAdjacency } from "./Sandbox";
 
@@ -423,18 +424,9 @@ function TopBar({
   onError: (m: string) => void;
 }) {
   const [timer, setTimer] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const phone = useMedia(PHONE_QUERY);
   const canTimer = game.can_admin && game.status !== "finished";
-  const deleteGame = async () => {
-    const stage = game.status === "forming" ? "" : game.status === "active" ? " It's in progress." : " It's finished.";
-    if (!confirm(`Delete "${game.name}" for every player?${stage} Its orders, press and history are gone for good.`)) return;
-    try {
-      await api.del(`/games/${game.id}`);
-      location.hash = "#/";
-    } catch (e) {
-      onError((e as Error).message);
-    }
-  };
   return (
     <header className="topbar">
       <a href="#/" className="back" aria-label="Back to lobby">
@@ -452,7 +444,7 @@ function TopBar({
           </button>
         )}
         {!phone && isAdmin && (
-          <button className="btn ghost small danger" onClick={deleteGame} title="Site admins: delete this game for everyone">
+          <button className="btn ghost small danger" onClick={() => setDeleting(true)} title="Site admins: delete this game for everyone">
             Delete game
           </button>
         )}
@@ -461,13 +453,14 @@ function TopBar({
           <TopMenu>
             {canTimer && <button onClick={() => setTimer(true)}>Move timer…</button>}
             {isAdmin && (
-              <button className="danger" onClick={deleteGame}>
+              <button className="danger" onClick={() => setDeleting(true)}>
                 Delete game…
               </button>
             )}
           </TopMenu>
         )}
       </div>
+      {deleting && <DeleteGameModal game={game} onClose={() => setDeleting(false)} onError={onError} />}
       {timer && <TimerModal game={game} skew={skew} onClose={() => setTimer(false)} onChange={onChange} onError={onError} />}
     </header>
   );

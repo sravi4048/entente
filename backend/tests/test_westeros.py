@@ -112,6 +112,35 @@ def test_build_sites_differ_from_starting_centers(built, tmp_path):
     assert "HAL" in g.map.scs and "HAL" not in sum((g.get_centers(p) for p in g.powers), [])
 
 
+@pytest.mark.parametrize("key", KEYS)
+def test_island_centers_can_be_taken(built, key):
+    """Island centers have more than one neighbour, so a dislodged unit there can retreat (and the holder can be
+    wiped out): the Iron Islands are joined by straits, Fair Isle touches two seas, Dragonstone has a strait to
+    Driftmark (no center), and the Stepstones are a sea. (Bear Island, a neutral in 298-7p/8p, still has one.)"""
+    from diplomacy import Game
+    _, res = built[key]
+    nb = {}
+    for e in res.adjacency:
+        a, b = e["a"].split("/")[0], e["b"].split("/")[0]
+        nb.setdefault(a, set()).add(b)
+        nb.setdefault(b, set()).add(a)
+    g = Game(map_name=res.path, rules=["NO_DEADLINE", "ALWAYS_WAIT", "IGNORE_ERRORS"])
+    assert {c: len(nb[c]) for c in ("HAL", "ORK", "FAI", "DRA") if len(nb[c]) < 2} == {}
+    assert "DRF" in nb["DRA"] and "DRF" not in g.map.scs
+    assert g.map.area_type("STE") == "WATER" and "STE" in g.map.scs
+
+
+def test_fleet_takes_the_stepstones(built):
+    """The Stepstones are a sea center: a fleet that ends the year there owns it."""
+    from diplomacy import Game
+    _, res = built["adwd-9p"]
+    g = Game(map_name=res.path, rules=["NO_DEADLINE", "ALWAYS_WAIT", "IGNORE_ERRORS"])
+    g.set_orders("DORNE", ["F SUN - STE"])
+    g.process()
+    g.process()
+    assert "STE" in g.get_centers("DORNE")
+
+
 def test_home_rings_only_when_build_sites_differ(built):
     """The board rings home centers only where build sites differ from the starting centers (adwd)."""
     adwd = {p["name"]: p for p in built["adwd-9p"][1].geometry["powers"]}
