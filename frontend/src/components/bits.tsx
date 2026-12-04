@@ -5,7 +5,7 @@ export function PowerChip({ power, label }: { power: string; label?: string }) {
   return (
     <span className="chip">
       <span className="dot" style={{ background: powerColor(power) }} />
-      {label ?? titleCase(power)}
+      <span className="chip-name">{label ?? titleCase(power)}</span>
     </span>
   );
 }
