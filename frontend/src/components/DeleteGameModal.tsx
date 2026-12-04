@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { api } from "../api";
 import type { GameDetail } from "../types";
 
-/** Site admins: delete a game for everyone. Once it has started, typing its name arms the button. */
+/** The game's creator or a site admin: delete a game for everyone. Once it has started, typing its name arms the button. */
 export default function DeleteGameModal({ game, onClose, onError }: { game: GameDetail; onClose: () => void; onError: (m: string) => void }) {
   const started = game.status !== "forming";
   const [typed, setTyped] = useState("");

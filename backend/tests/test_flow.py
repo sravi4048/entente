@@ -270,7 +270,6 @@ def test_admin_deletes_a_game_in_progress(clients):
     assert a.post(f"/api/games/code/{g['invite_code']}/join").status_code == 200
     assert b.post(f"/api/games/{gid}/start").status_code == 200
     assert b.post(f"/api/games/{gid}/messages", json={"to": "GLOBAL", "body": "hello"}).status_code == 200
-    assert b.delete(f"/api/games/{gid}").status_code == 403  # the creator isn't a site admin
     assert a.delete(f"/api/games/{gid}").json() == {"deleted": True}
     assert b.get(f"/api/games/{gid}").status_code == 404
     assert a.delete(f"/api/games/{gid}").status_code == 404
@@ -278,3 +277,16 @@ def test_admin_deletes_a_game_in_progress(clients):
     from app.db import GamePlayer, Message
     assert not db.query(GamePlayer).filter_by(game_id=gid).count() and not db.query(Message).filter_by(game_id=gid).count()
     db.close()
+
+
+def test_creator_deletes_their_game_in_progress(clients):
+    a, b, c = clients["alice"], clients["bob"], clients["carol"]
+    assert not b.get("/api/me").json()["is_admin"] and not c.get("/api/me").json()["is_admin"]
+    g = b.post("/api/games", json={"name": "Mine", "deadline_minutes": 60, "assignment": "choice"}).json()
+    gid = g["id"]
+    assert c.post(f"/api/games/code/{g['invite_code']}/join").status_code == 200
+    assert b.post(f"/api/games/{gid}/start").status_code == 200
+    assert c.delete(f"/api/games/{gid}").status_code == 403  # a player who isn't the creator
+    assert b.get(f"/api/games/{gid}").json()["can_admin"]
+    assert b.delete(f"/api/games/{gid}").json() == {"deleted": True}
+    assert c.get(f"/api/games/{gid}").status_code == 404

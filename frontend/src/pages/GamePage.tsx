@@ -174,7 +174,7 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
   if (game.status === "forming")
     return (
       <div className="page">
-        <TopBar game={game} skew={skew} isAdmin={!!me.is_admin} onChange={setGame} onError={setError} />
+        <TopBar game={game} skew={skew} onChange={setGame} onError={setError} />
         <FormingRoom game={game} meId={me.id} messages={messages} onChange={setGame} onSend={sendMessage} onError={setError} />
         <Toast text={error} onClose={() => setError(null)} />
       </div>
@@ -238,7 +238,7 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
 
   return (
     <div className="page game">
-      <TopBar game={game} skew={skew} isAdmin={!!me.is_admin} onChange={setGame} onError={setError} />
+      <TopBar game={game} skew={skew} onChange={setGame} onError={setError} />
       {map?.geo.notice && <div className="banner">{map.geo.notice}</div>}
       {game.result && (
         <div className="banner">
@@ -398,13 +398,11 @@ const labelOf = (h: string) => `${SEASON[h[0]] ?? ""} ${h.slice(1, 5)} ${PTYPE[h
 function TopBar({
   game,
   skew,
-  isAdmin,
   onChange,
   onError,
 }: {
   game: GameDetail;
   skew: number;
-  isAdmin: boolean;
   onChange: (g: GameDetail) => void;
   onError: (m: string) => void;
 }) {
@@ -426,8 +424,8 @@ function TopBar({
             Timer
           </button>
         )}
-        {isAdmin && (
-          <button className="btn ghost small danger" onClick={() => setDeleting(true)} title="Site admins: delete this game for everyone">
+        {game.can_admin && (
+          <button className="btn ghost small danger" onClick={() => setDeleting(true)} title="Delete this game for everyone">
             Delete game
           </button>
         )}

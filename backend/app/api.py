@@ -418,11 +418,12 @@ def leave(gid: int, user: User = Depends(current_user), db: Session = Depends(ge
 
 @router.delete("/games/{gid}")
 def delete_game(gid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Site admins only: delete a game at any stage, with its players, orders, press and history, for everyone."""
-    if not is_admin(db, user):
-        raise HTTPException(403, "Only site admins can delete a game")
+    """The game's creator or a site admin: delete a game at any stage, with its players, orders, press and history,
+    for everyone."""
     with service.game_lock(gid):  # not while a phase is being adjudicated
         g = _load_game(db, gid)
+        if not _can_admin(db, g, user):
+            raise HTTPException(403, "Only the game's creator or a site admin can delete it")
         ids = service.member_ids(g)
         db.delete(g)  # players, invites and messages go with it (ON DELETE CASCADE)
         db.commit()
