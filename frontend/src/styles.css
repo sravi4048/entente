@@ -392,3 +392,55 @@ table.spec td:first-child { white-space: nowrap; width: 1%; }
 .btn.danger:not(.ghost):hover:not(:disabled) { background: #93201a; }
 .btn.danger:disabled { opacity: 0.45; cursor: not-allowed; }
 .topbar .btn.ghost.danger:hover { background: rgba(255, 120, 105, 0.14); }
+
+/* ---------- phones: full-screen map, side panel as a bottom sheet (sheet.tsx) */
+.sheet-handle { display: flex; justify-content: center; align-items: center; height: 20px; flex: none; cursor: grab; touch-action: none; }
+.sheet-handle span { width: 40px; height: 5px; border-radius: 3px; background: #cfc8b8; }
+.sheet-title { display: flex; justify-content: space-between; align-items: center; padding: 0 16px 10px; font-weight: 600; flex: none; }
+.menu-wrap { position: relative; }
+.menu { position: absolute; right: 0; top: calc(100% + 6px); background: #fff; color: var(--ink); border-radius: 10px; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.25); padding: 6px; display: flex; flex-direction: column; min-width: 170px; z-index: 30; }
+.menu button { font: inherit; text-align: left; background: none; border: 0; padding: 11px 12px; border-radius: 7px; cursor: pointer; color: inherit; }
+.menu button:hover { background: #f5f1e8; }
+.menu button.danger { color: #a3261c; }
+@media (max-width: 720px) {
+  input, select, textarea, .oselect { font-size: 16px; } /* below 16px iOS zooms the page on focus */
+  .page.game { height: 100vh; height: 100dvh; overflow: hidden; }
+  .topbar { position: static; min-height: 48px; padding: 6px 8px 6px 4px; gap: 6px; }
+  .topbar .back { padding: 8px 10px; font-size: 1.3rem; line-height: 1; }
+  .topbar .title { flex: 1; }
+  .topbar .right { gap: 6px; }
+  .topbar .chip-name { display: none; }
+  .topbar .chip { padding: 4px 7px; }
+  .banner { padding: 7px 12px; font-size: 0.86rem; }
+
+  .layout { --peek: 66px; position: relative; display: block; flex: 1; min-height: 0; overflow: hidden; }
+  .board { position: absolute; left: 0; right: 0; top: 0; bottom: var(--peek); height: auto; }
+  .board .mapwrap { flex: 1; aspect-ratio: auto; }
+  .board-head { position: relative; padding: 4px; gap: 4px; flex-wrap: nowrap; }
+  .phase-name { min-width: 0; font-size: 0.86rem; white-space: nowrap; }
+  .phase-nav .icon { padding: 4px 6px 7px; }
+  .board-tools { margin-left: auto; gap: 4px; }
+  .board-tools .btn.small { padding: 6px 8px; font-size: 0.78rem; }
+  .sandbox .board-head { flex-wrap: wrap; justify-content: center; }
+  .wide-only { display: none; }
+  .hint { position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); z-index: 3; width: max-content; max-width: calc(100% - 16px); min-width: 0; pointer-events: none; text-align: center; font-size: 0.82rem; color: #fff; background: rgba(27, 34, 48, 0.88); padding: 6px 12px; border-radius: 999px; box-shadow: var(--shadow); }
+  .adj-legend { top: auto; bottom: 64px; left: 8px; max-width: 200px; }
+  .zoomctl { right: 8px; bottom: 10px; }
+  .zoomctl button { width: 40px; height: 40px; }
+  .actionbar { left: 8px; right: 60px; bottom: 10px; transform: none; max-width: none; justify-content: flex-start; padding: 6px 8px; }
+  .actionbar .btn.small { padding: 8px 11px; font-size: 0.86rem; }
+  .chooser { width: calc(100% - 32px); max-height: calc(100% - 32px); overflow: auto; }
+  .chooser .btn { padding: 11px 12px; }
+
+  .side.sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 10; height: var(--peek); min-height: 0; border: 0; border-radius: 16px 16px 0 0; box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.18); transition: height 0.22s ease; overflow: hidden; padding-bottom: env(safe-area-inset-bottom); }
+  .side.sheet.half { height: 52%; }
+  .side.sheet.full { height: calc(100% - 8px); }
+  .sheet .tabs { flex: none; background: #fff; }
+  .sheet .tabs button { padding: 10px 4px 12px; }
+  .sheet .tabbody { overflow: auto; overscroll-behavior: contain; padding: 12px 14px; }
+  .sheet.peek .tabbody { visibility: hidden; }
+  .sheet .tabbody > .fill { margin: -12px -14px; }
+  .sheet .sb-head { display: none; } /* the sheet title says it */
+  .sheet .press { height: 100%; min-height: 0; grid-template-columns: 92px 1fr; }
+  .olink { padding: 12px; }
+}
