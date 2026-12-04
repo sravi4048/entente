@@ -59,7 +59,7 @@ export default function FormingRoom({ game, meId, messages, onChange, onSend, on
     });
   const leave = () =>
     act(async () => {
-      if (!confirm(game.is_creator ? "Delete this game for everyone?" : "Leave this game?")) return;
+      if (!confirm("Leave this game?")) return;
       await api.post(`/games/${game.id}/leave`);
       location.hash = "#/";
     });
@@ -89,9 +89,12 @@ export default function FormingRoom({ game, meId, messages, onChange, onSend, on
             </p>
           </div>
           <div className="row gap">
-            <button className="btn ghost" onClick={leave}>
-              {game.is_creator ? "Delete game" : "Leave"}
-            </button>
+            {/* The creator deletes the game from the top bar instead. */}
+            {!game.is_creator && (
+              <button className="btn ghost" onClick={leave}>
+                Leave
+              </button>
+            )}
             {game.is_creator && (
               <button className="btn primary" onClick={start}>
                 Start game
