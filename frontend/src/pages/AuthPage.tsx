@@ -78,6 +78,7 @@ export default function AuthPage({ onAuthed, note }: { onAuthed: (u: UserBrief) 
           />
         </label>
         {error && <div className="error">{error}</div>}
+        {mode === "login" && error && <p className="muted small">Forgot your password? Ask the site admin for a reset link.</p>}
         <button className="btn primary big" disabled={busy}>
           {mode === "login" ? "Sign in" : "Create account"}
         </button>

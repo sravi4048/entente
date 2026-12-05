@@ -111,6 +111,7 @@ label small { font-weight: 400; }
 .auth-art { background: radial-gradient(1200px 600px at 20% 20%, #2d3a57, var(--chrome)); color: #eef0f6; padding: 48px; display: flex; flex-direction: column; justify-content: center; }
 .auth-art h1 { font-size: clamp(2rem, 4vw, 3.2rem); line-height: 1.05; margin: 24px 0 14px; }
 .auth-art p { color: #b8c0d4; max-width: 30em; font-size: 1.05rem; }
+.center-page .auth-brand { margin-bottom: 6px; }
 .auth-brand { display: flex; align-items: center; gap: 10px; font-family: Fraunces, serif; font-size: 1.4rem; font-weight: 700; }
 .auth-card { align-self: center; justify-self: center; width: min(400px, 90vw); margin: 32px 0; }
 
@@ -281,6 +282,7 @@ button.olink:hover { background: #faf7f0; }
 }
 @media (max-width: 520px) {
   .topbar .right .muted { display: none; }
+  .lobby .topbar .right { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
   .gside .countdown { display: none; }
 }
 .foot { text-align: center; padding: 24px 16px 32px; margin-top: auto; }

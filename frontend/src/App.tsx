@@ -5,6 +5,7 @@ import { startLive, stopLive } from "./live";
 import AuthPage from "./pages/AuthPage";
 import GamePage from "./pages/GamePage";
 import Lobby from "./pages/Lobby";
+import ResetPage from "./pages/ResetPage";
 import { MapDetail, MapGuide, MapUpload } from "./pages/MapPages";
 import type { UserBrief } from "./types";
 
@@ -91,6 +92,9 @@ export default function App() {
   }, [me]);
 
   if (me === undefined) return <div className="center-page muted">Loading…</div>;
+
+  const reset = hash.match(/^#\/reset\/([A-Za-z0-9_-]+)/);
+  if (reset) return <ResetPage key={reset[1]} token={reset[1]} onAuthed={setMe} />;
 
   const join = hash.match(/^#\/join\/([A-Za-z0-9]+)/);
   if (!me) return <AuthPage onAuthed={setMe} note={join ? "Sign in or create an account to join the game you were invited to." : undefined} />;

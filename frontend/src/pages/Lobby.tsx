@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
+import { ChangePasswordModal, ResetLinkModal } from "../components/AccountModals";
 import { Countdown, PowerChip, Toast } from "../components/bits";
 import MapView from "../components/MapView";
 import { useLive } from "../live";
@@ -30,6 +31,7 @@ export default function Lobby({ me, onLogout, pane }: { me: UserBrief; onLogout:
   const [variants, setVariants] = useState<VariantLists | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState<string | null>(null);
+  const [accountModal, setAccountModal] = useState<"password" | "reset" | null>(null);
   const [friendName, setFriendName] = useState("");
   const [code, setCode] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
@@ -130,6 +132,14 @@ export default function Lobby({ me, onLogout, pane }: { me: UserBrief; onLogout:
               </span>
             )}
           </span>
+          {me.is_admin && (
+            <button className="btn small ghost" onClick={() => setAccountModal("reset")} title="Make a reset link for someone who forgot their password">
+              Reset a password
+            </button>
+          )}
+          <button className="btn small ghost" onClick={() => setAccountModal("password")}>
+            Change password
+          </button>
           <button className="btn small ghost" onClick={onLogout}>
             Sign out
           </button>
@@ -347,6 +357,8 @@ export default function Lobby({ me, onLogout, pane }: { me: UserBrief; onLogout:
         )}
       </footer>
       {creating && <CreateGame initial={creating} variants={allVariants} onClose={() => setCreating(null)} onError={setError} />}
+      {accountModal === "password" && <ChangePasswordModal onClose={() => setAccountModal(null)} onDone={setError} />}
+      {accountModal === "reset" && <ResetLinkModal onClose={() => setAccountModal(null)} />}
       <Toast text={error} onClose={() => setError(null)} />
     </div>
   );
