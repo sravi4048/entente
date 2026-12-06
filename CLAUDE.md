@@ -67,6 +67,10 @@ CI (`.github/workflows/ci.yml`) runs the same checks on every push to `main` and
 - **Adjacency overlay** (`GET /games/{id}/adjacency`) is derived from the game's engine map (`engine.adjacency`), so every variant, uploaded ones included, gets it automatically.
 - **Sandbox** (`POST /games/{id}/sandbox`) is stateless: the client holds a one-phase engine snapshot and sends it back with orders; the server forces map + rules and saves nothing.
 - Auth is deliberately light: username/password + optional `SIGNUP_CODE`. Admin = `ADMIN_USERNAMES` or the first account.
+- **Password reset without email.** Accounts have no email, so a site admin makes a one-time link
+  (`POST /admin/users/{username}/reset-link`, 24 h, only its SHA-256 stored in `password_resets`; a new link replaces
+  the old one) and sends it by hand; `#/reset/<token>` sets the password and signs in. Any password change signs out
+  every other session and spends pending links. Signed-in users change theirs with `POST /auth/password`.
 - Schema changes: there's no Alembic yet; `db._add_missing_columns()` does tiny forward-only ALTERs. Add new columns there.
 
 ## Engine gotchas

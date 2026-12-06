@@ -88,6 +88,18 @@ class AuthSession(Base):
     user: Mapped[User] = relationship()
 
 
+class PasswordReset(Base):
+    """One-time reset link an admin made for a user. Only the SHA-256 of the token is stored."""
+
+    __tablename__ = "password_resets"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime(), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(TZDateTime())
+    user: Mapped[User] = relationship(foreign_keys=[user_id])
+
+
 class Friendship(Base):
     __tablename__ = "friendships"
     __table_args__ = (UniqueConstraint("requester_id", "addressee_id"),)

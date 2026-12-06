@@ -13,10 +13,13 @@ from . import engine, service
 from .auth import (
     USERNAME_RE,
     check_password,
+    create_reset_token,
     create_session,
     current_user,
     destroy_session,
     hash_password,
+    reset_for_token,
+    set_password,
 )
 from .config import ANTHROPIC_API_KEY, SIGNUP_CODE, SOURCE_URL
 from .db import utcnow, Friendship, Game, GameInvite, GamePlayer, Message, User, get_db
@@ -86,6 +89,63 @@ def logout(response: Response, db: Session = Depends(get_db), entente_session: O
 
 @router.get("/me")
 def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return me_brief(db, user)
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class ResetPasswordIn(BaseModel):
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+@router.post("/auth/password")
+def change_password(
+    body: ChangePasswordIn,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+    entente_session: Optional[str] = Cookie(default=None),
+):
+    """Signed in: change your own password. Signs out your other devices."""
+    if not check_password(body.current_password, user.password_hash):
+        raise HTTPException(403, "Your current password isn't right")
+    set_password(db, user, body.new_password, keep_session=entente_session)
+    return {"ok": True}
+
+
+@router.post("/admin/users/{username}/reset-link")
+def make_reset_link(username: str, admin: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Site admin: a one-time link (valid 24 h) that lets the user set a new password. Send it to them yourself."""
+    if not is_admin(db, admin):
+        raise HTTPException(403, "Only a site admin can make reset links")
+    user = db.execute(select(User).where(func.lower(User.username) == username.strip().lower())).scalar_one_or_none()
+    if not user:
+        raise HTTPException(404, "No user with that username")
+    token, expires = create_reset_token(db, user, admin)
+    return {"username": user.username, "path": f"#/reset/{token}", "expires_at": expires.isoformat()}
+
+
+def _valid_reset(db: Session, token: str):
+    r = reset_for_token(db, token)
+    if not r:
+        raise HTTPException(404, "This reset link has expired or was already used — ask the admin for a new one")
+    return r
+
+
+@router.get("/auth/reset/{token}")
+def reset_info(token: str, db: Session = Depends(get_db)):
+    r = _valid_reset(db, token)
+    return {"username": r.user.username, "expires_at": r.expires_at.isoformat()}
+
+
+@router.post("/auth/reset/{token}")
+def reset_password(token: str, body: ResetPasswordIn, response: Response, db: Session = Depends(get_db)):
+    """Set a new password from a reset link, sign out every device, then sign in here."""
+    user = _valid_reset(db, token).user
+    set_password(db, user, body.new_password)
+    create_session(db, user, response)
     return me_brief(db, user)
 
 
