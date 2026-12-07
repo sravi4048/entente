@@ -647,7 +647,14 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
             "disl": [round(unit[0] + unit_r * 0.75, 1), round(unit[1] - unit_r * 0.75, 1)],
         }
         if p["sc"]:
-            sp = pts[1] if len(pts) > 1 else (ux + unit_r * 1.2, uy + unit_r * 0.6, 0)
+            # A small province (an islet) has no second spot a full unit apart: look closer in rather than
+            # fall back to a fixed offset, which can land the center in the sea or on a neighbour.
+            sp_pts = pts
+            for gap in (unit_r * 1.2, unit_r * 0.8, unit_r * 0.5):
+                if len(sp_pts) > 1:
+                    break
+                sp_pts = interior_points(sub, 2, gap)
+            sp = sp_pts[1] if len(sp_pts) > 1 else (ux + unit_r * 1.2, uy + unit_r * 0.6, 0)
             entry_g["scpos"] = [round(sp[0] + x0, 1), round(sp[1] + y0, 1)]
         lp = pts[2] if len(pts) > 2 else (pts[1] if len(pts) > 1 and not p["sc"] else (ux - unit_r, uy + unit_r * 1.6, 0))
         labels_geo.append({"t": p["code"], "x": round(lp[0] + x0 - 16 * scale, 1), "y": round(lp[1] + y0 + 6 * scale, 1),
