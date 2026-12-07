@@ -464,7 +464,7 @@ function GameList({ title, games, showVariant }: { title: string; games: GameSum
           </div>
           <div className="gside">
             {g.my_power && <PowerChip power={g.my_power} />}
-            {g.status === "active" && (g.needs_orders ? <span className="tag hot">Orders needed</span> : <Countdown deadline={g.deadline_at} />)}
+            {g.status === "active" && (g.needs_orders ? <span className="tag hot">Orders needed</span> : <Countdown deadline={g.deadline_at} waits={g.missed_orders === "wait"} />)}
           </div>
         </a>
       ))}
@@ -479,6 +479,7 @@ function CreateGame({ initial, variants, onClose, onError }: { initial: string; 
   const [weekend, setWeekend] = useState<number | null>(null);
   const [retreat, setRetreat] = useState<number | null>(null);
   const [build, setBuild] = useState<number | null>(null);
+  const [missed, setMissed] = useState<"process" | "wait">("process");
   const [assignment, setAssignment] = useState<"random" | "choice">("random");
   const [press, setPress] = useState<"full" | "public" | "none">("full");
   const [busy, setBusy] = useState(false);
@@ -495,6 +496,7 @@ function CreateGame({ initial, variants, onClose, onError }: { initial: string; 
         retreat_deadline_minutes: deadline ? retreat : null,
         build_deadline_minutes: deadline ? build : null,
         timezone: localTimeZone(),
+        missed_orders: missed,
         assignment,
         press,
       });
@@ -585,6 +587,15 @@ function CreateGame({ initial, variants, onClose, onError }: { initial: string; 
             <small className="muted">
               A phase resolves early as soon as everyone marks ready, and you can change the clock any turn from inside the game.
             </small>
+          </label>
+        )}
+        {deadline && (
+          <label>
+            Missed orders
+            <select value={missed} onChange={(e) => setMissed(e.target.value as "process" | "wait")}>
+              <option value="process">Resolve at the deadline anyway (their units hold)</option>
+              <option value="wait">Wait for anyone who hasn't entered orders</option>
+            </select>
           </label>
         )}
         <label>

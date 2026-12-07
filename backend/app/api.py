@@ -256,6 +256,7 @@ class CreateGameIn(BaseModel):
     retreat_deadline_minutes: Optional[int] = Field(default=None, ge=5, le=MAX_PHASE_MINUTES)
     build_deadline_minutes: Optional[int] = Field(default=None, ge=5, le=MAX_PHASE_MINUTES)
     timezone: str = Field(default="UTC", max_length=64)
+    missed_orders: Literal["process", "wait"] = "process"
     assignment: Literal["random", "choice"] = "random"
     press: Literal["full", "public", "none"] = "full"
     variant: str = Field(default="classic", max_length=40)
@@ -305,6 +306,7 @@ def create_game(body: CreateGameIn, user: User = Depends(current_user), db: Sess
         retreat_deadline_minutes=body.retreat_deadline_minutes if body.deadline_minutes else None,
         build_deadline_minutes=body.build_deadline_minutes if body.deadline_minutes else None,
         timezone=_check_tz(body.timezone),
+        missed_orders=body.missed_orders,
     )
     g.players.append(GamePlayer(user_id=user.id))
     db.add(g)
@@ -326,6 +328,8 @@ class TimerIn(BaseModel):
     retreat_deadline_minutes: Optional[int] = Field(default=None, ge=5, le=MAX_PHASE_MINUTES)
     build_deadline_minutes: Optional[int] = Field(default=None, ge=5, le=MAX_PHASE_MINUTES)
     timezone: Optional[str] = Field(default=None, max_length=64)
+    # At the deadline: resolve without players who entered nothing, or wait for them.
+    missed_orders: Optional[Literal["process", "wait"]] = None
     # The phase the admin is looking at; changes to the current phase are refused if it has moved on.
     phase: Optional[str] = Field(default=None, max_length=16)
 
@@ -358,6 +362,8 @@ def set_timer(gid: int, body: TimerIn, user: User = Depends(current_user), db: S
                 setattr(g, field, getattr(body, field) if g.deadline_minutes else None)
         if "timezone" in sent and body.timezone:
             g.timezone = _check_tz(body.timezone)
+        if "missed_orders" in sent and body.missed_orders:
+            g.missed_orders = body.missed_orders
         if "next_deadline_minutes" in sent:
             g.next_deadline_minutes = body.next_deadline_minutes
         if g.status == "active":

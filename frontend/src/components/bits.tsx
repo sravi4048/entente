@@ -32,10 +32,11 @@ export function formatRemaining(ms: number): string {
   return `${sec}s`;
 }
 
-export function Countdown({ deadline, skew = 0 }: { deadline: string | null; skew?: number }) {
+export function Countdown({ deadline, skew = 0, waits }: { deadline: string | null; skew?: number; waits?: boolean }) {
   const now = useNow();
   if (!deadline) return <span className="countdown muted">No deadline · advances when all are ready</span>;
   const ms = new Date(deadline).getTime() - (now + skew);
+  if (ms <= 0 && waits) return <span className="countdown urgent">⏱ Overdue · waiting for orders</span>;
   return <span className={`countdown${ms < 5 * 60000 ? " urgent" : ""}`}>⏱ {formatRemaining(ms)}</span>;
 }
 

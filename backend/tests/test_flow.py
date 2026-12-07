@@ -243,6 +243,48 @@ def test_timer_controls(clients):
     assert g["deadline_minutes"] == 720 and g["weekend_deadline_minutes"] is None
 
 
+def test_missed_orders_wait(clients):
+    """"wait" holds an overdue phase until everyone who owes orders has entered some."""
+    a, b = clients["alice"], clients["bob"]
+    g = a.post("/api/games", json={"name": "Patient", "deadline_minutes": 1440, "missed_orders": "wait"}).json()
+    gid = g["id"]
+    assert g["missed_orders"] == "wait"
+    assert a.post("/api/games", json={"name": "x", "missed_orders": "maybe"}).status_code == 422
+    assert b.post(f"/api/games/code/{g['invite_code']}/join").status_code == 200
+    assert b.post(f"/api/games/{gid}/timer", json={"missed_orders": "process"}).status_code == 403
+    assert a.post(f"/api/games/{gid}/start").status_code == 200
+    phase = a.get(f"/api/games/{gid}").json()["phase"]
+
+    def overdue():
+        db = SessionLocal()
+        db.get(Game, gid).deadline_at = utcnow() - timedelta(seconds=1)
+        db.commit()
+        db.close()
+
+    # alice enters orders (not ready); bob enters nothing → the deadline waits
+    unit = next(iter(a.get(f"/api/games/{gid}").json()["possible_orders"]))
+    hold = next(o for o in a.get(f"/api/games/{gid}").json()["possible_orders"][unit] if o.endswith(" H"))
+    assert a.post(f"/api/games/{gid}/orders", json={"orders": [hold]}).status_code == 200
+    overdue()
+    assert gid in service.due_game_ids()
+    assert not service.process_if_ready(gid, force=True, only_if_due=True)
+    assert a.get(f"/api/games/{gid}").json()["phase"] == phase
+
+    # bob marking ready (even with no orders) is enough, and it resolves on the next tick
+    assert b.post(f"/api/games/{gid}/ready", json={"ready": True}).status_code == 200
+    assert a.get(f"/api/games/{gid}").json()["phase"] == phase  # alice isn't ready, deadline only
+    assert service.process_if_ready(gid, force=True, only_if_due=True)
+    phase = a.get(f"/api/games/{gid}").json()["phase"]
+
+    # switching back to "process" lets an overdue phase resolve without the missing player
+    overdue()
+    assert not service.process_if_ready(gid, force=True, only_if_due=True)
+    g = a.post(f"/api/games/{gid}/timer", json={"missed_orders": "process"}).json()
+    assert g["missed_orders"] == "process"
+    assert service.process_if_ready(gid, force=True, only_if_due=True)
+    assert a.get(f"/api/games/{gid}").json()["phase"] != phase
+
+
 def test_phase_lengths_by_kind(clients):
     """Retreats and builds can run on their own clock; movement keeps the weekday/weekend schedule."""
     from datetime import datetime, timezone
