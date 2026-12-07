@@ -67,6 +67,10 @@ CI (`.github/workflows/ci.yml`) runs the same checks on every push to `main` and
   the server logs them at startup, and `export_map.py` warns when an export changes the shapes. Each export records
   `source_sha1`; `tests/test_variants.py` fails if `map_sources/` changed without a re-export.
   Maps people upload on the site still go through review (`variants` table).
+- **Token style per map.** A spec's optional `tokens: heraldic` (set for every Westeros scenario in `make_spec`) lands in
+  geometry as `"tokens"`; `MapView` then draws shields/longships with per-power emblems from `src/heraldry.tsx`
+  (keyed by power name; unknown powers get a plain field). Games saved before a built-in gained it pick it up in
+  `registry.geometry_for_game`. Emblems are original SVG paths, not show art.
 - **Adjacency overlay** (`GET /games/{id}/adjacency`) is derived from the game's engine map (`engine.adjacency`), so every variant, uploaded ones included, gets it automatically.
 - **Sandbox** (`POST /games/{id}/sandbox`) is stateless: the client holds a one-phase engine snapshot and sends it back with orders; the server forces map + rules and saves nothing.
 - Auth is deliberately light: username/password + optional `SIGNUP_CODE`. Admin = `ADMIN_USERNAMES` or the first account.

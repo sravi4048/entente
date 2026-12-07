@@ -80,6 +80,10 @@ def test_upload_validation_errors(users):
     errs = b.post("/api/variants", files=files_png(yaml.safe_dump(bad).encode())).json()["detail"]["errors"]
     assert any("slug must be" in e for e in errs)
     bad = yaml.safe_load((EX / "spec.yaml").read_text())
+    bad["tokens"] = "chess"
+    errs = b.post("/api/variants", files=files_png(yaml.safe_dump(bad).encode())).json()["detail"]["errors"]
+    assert any("tokens must be" in e for e in errs)
+    bad = yaml.safe_load((EX / "spec.yaml").read_text())
     bad["powers"][0]["centers"] = []
     bad["powers"][1]["homes"] = bad["powers"][1]["homes"] * 2
     errs = b.post("/api/variants", files=files_png(yaml.safe_dump(bad).encode())).json()["detail"]["errors"]
@@ -252,6 +256,18 @@ def test_westeros_scenarios_are_builtin(users, monkeypatch):
         db.close()
     monkeypatch.undo()
     assert "notice" not in a.get(f"/api/games/{g['id']}/map").json()
+
+    # Westeros draws heraldic tokens, also in games saved before the map had a token style; classic doesn't
+    assert geo["tokens"] == "heraldic" and a.get(f"/api/games/{g['id']}/map").json()["tokens"] == "heraldic"
+    db = SessionLocal()
+    try:
+        game = db.get(Game, g["id"])
+        game.geometry_json = json.dumps({k: v for k, v in json.loads(game.geometry_json).items() if k != "tokens"})
+        db.commit()
+    finally:
+        db.close()
+    assert a.get(f"/api/games/{g['id']}/map").json()["tokens"] == "heraldic"
+    assert "tokens" not in c.get("/api/variants/classic/map").json()
 
     # a user's upload can't take a built-in's slug: it gets a fresh one and goes through review
     spec = yaml.safe_load((EX / "spec.yaml").read_text())

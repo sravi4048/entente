@@ -9,6 +9,7 @@ start_year: 298
 victory: 24
 build_anywhere: false
 color_tolerance: 8
+tokens: heraldic
 powers:
 - name: STARK
   adjective: Stark

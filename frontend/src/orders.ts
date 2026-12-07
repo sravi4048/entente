@@ -27,6 +27,8 @@ export interface MapData {
   offset?: [number, number];
   scale?: number;
   style?: "flat" | "image";
+  /** How units are drawn: round counters (default) or "heraldic" shields and longships. */
+  tokens?: "standard" | "heraldic";
   image?: string;
   /** Set when the map changed after this game started: the game is drawn from its own copy, without art. */
   notice?: string;
