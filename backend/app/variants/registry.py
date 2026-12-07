@@ -89,14 +89,20 @@ def builtin_art(slug: str) -> Optional[Tuple[bytes, str, str]]:
     return None
 
 
-# What has to match for a game's saved map to line up with a built-in's current art.
-_LAYOUT_KEYS = ("width", "height", "provinces", "coasts", "decor")
+# What has to match for a game's saved map to line up with a built-in's current art: the canvas and the outlines.
+# Marker spots (units, centers, coasts) don't count: the site draws those itself, so moving one keeps the art.
+_LAYOUT_KEYS = ("width", "height", "decor")
 MAP_CHANGED_NOTICE = ("This map was updated after the game started. The game keeps the map it started with, drawn "
                       "here without the artwork, which no longer lines up with it.")
 
 
-def layout_changed(old: dict, new: dict) -> bool:
-    return any(old.get(k) != new.get(k) for k in _LAYOUT_KEYS)
+def layout_changed(old: dict, new: dict) -> List[str]:
+    """The parts of the layout that differ between two geometries (empty when the art still lines up)."""
+    def outlines(geo: dict) -> dict:
+        return {c: p.get("d") for c, p in (geo.get("provinces") or {}).items()}
+
+    changed = [k for k in _LAYOUT_KEYS if old.get(k) != new.get(k)]
+    return changed + (["provinces"] if outlines(old) != outlines(new) else [])
 
 
 def _art_lines_up(db: Session, geo: dict, slug: str) -> bool:
