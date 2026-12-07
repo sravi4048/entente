@@ -175,6 +175,7 @@ DECOR_ISLANDS = {"STE": ["Stepstones", "Bloodstone", "Grey Gallows"]}
 LABEL_AT = {
     "FAI": (5.55, 7.0, 12),    # in open water west of the island
     "ROC": (4.65, 5.68, 12),   # just offshore of the headland, which the markers fill
+    "MAS": (25.0, 4.78, 12),   # offshore in the Straits: the unit fills the hook, King's Landing is next door
     "GOL": (12.02, 6.3, 11),   # south-east of the unit, clear of the center marker
     "WAY": (13.08, 7.15, 10),  # below the unit in the narrow border province (two lines)
     "DRA": (25.3, 7.5, 12),    # Dragonstone and Driftmark: names clear of the strait between them
@@ -183,7 +184,7 @@ LABEL_AT = {
     "LLT": (1.05, -1.0, 12),   # edge strips: the automatic spot lands in a corner
     "ESS": (28.05, 12.0, 10),
 }
-LABEL_LINES = {"WAY": ["Wayfarer's", "Rest"], "LLT": ["LONELY", "LIGHT"], "ESS": ["COAST", "OF", "ESSOS"]}
+LABEL_LINES = {"WAY": ["Wayfarer's", "Rest"], "MAS": ["Massey's", "Hook"], "LLT": ["LONELY", "LIGHT"], "ESS": ["COAST", "OF", "ESSOS"]}
 BEYOND = ("BEY", "Beyond the Wall")
 FIXED_NAMES = {"MOO": "Mountains of the Moon", "BLG": "The Bloody Gate", "RMO": "Red Mountains",
                "PRI": "Prince's Pass", "BON": "The Boneway"}

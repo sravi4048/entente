@@ -176,6 +176,8 @@ export default function Lobby({ me, onLogout, pane }: { me: UserBrief; onLogout:
                 </button>
               </div>
 
+              {active.length > 0 && <GameList title="In progress" games={active} showVariant={pane !== "classic"} />}
+
               {invites.length > 0 && (
                 <div className="card invites">
                   <h3>Invitations</h3>
@@ -261,7 +263,6 @@ export default function Lobby({ me, onLogout, pane }: { me: UserBrief; onLogout:
               )}
               {games && !mineHere.length && pane === "variants" && <p className="muted small">You're not in any variant games yet — pick a map above.</p>}
 
-              {active.length > 0 && <GameList title="In progress" games={active} showVariant={pane !== "classic"} />}
               {forming.length > 0 && <GameList title="Waiting for players" games={forming} showVariant={pane !== "classic"} />}
               {finished.length > 0 && <GameList title="Finished" games={finished} showVariant={pane !== "classic"} />}
             </>

@@ -30,10 +30,10 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from app import mapbuild  # noqa: E402
+from app.variants import registry  # noqa: E402
 
 MAPS_DIR = ROOT / "app" / "maps"
 ART = ("map.png", "map.jpg", "map.svg")
-LAYOUT_KEYS = ("width", "height", "provinces", "coasts", "decor")  # = registry._LAYOUT_KEYS
 
 
 def source_hash(spec: dict, mask_png: bytes) -> str:
@@ -65,7 +65,7 @@ def export(spec: dict, mask_png: bytes, out_dir: Path, art: Path | None = None) 
     old_geo = out_dir / "geometry.json"
     if old_geo.exists():
         before = json.loads(old_geo.read_text())
-        changed = [k for k in LAYOUT_KEYS if before.get(k) != res.geometry.get(k)]
+        changed = registry.layout_changed(before, res.geometry)
         if changed:
             print(f"{slug}: WARNING: the province shapes changed ({', '.join(changed)}). Games already running on "
                   f"this map keep the map they started with; after this deploys they're drawn without the artwork, "
