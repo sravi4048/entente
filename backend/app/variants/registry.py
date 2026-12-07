@@ -201,6 +201,10 @@ def geometry_for_game(db: Session, game: Game) -> Optional[dict]:
         geo = json.loads(game.geometry_json)
         if geo.get("style") == "image" and not _art_lines_up(db, geo, game.variant or DEFAULT_SLUG):
             geo = {**geo, "style": "flat", "notice": MAP_CHANGED_NOTICE}
+        # The token style is only how units are drawn: games that started before a built-in got one pick it up.
+        slug = game.variant or DEFAULT_SLUG
+        if "tokens" not in geo and slug in _builtin_meta() and builtin_geometry(slug).get("tokens"):
+            geo = {**geo, "tokens": builtin_geometry(slug)["tokens"]}
     else:
         ref = resolve(db, game.variant or DEFAULT_SLUG)
         if not ref:

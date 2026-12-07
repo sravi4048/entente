@@ -624,6 +624,7 @@ def make_spec(codes, colors, scen):
         "victory": n_sc // 2 + 1,
         "build_anywhere": False,
         "color_tolerance": 8,
+        "tokens": "heraldic",
         "powers": [spec_power(p) for p in scen["powers"]],
         "provinces": provs,
         "adjacency": {"add": [list(x) for x in scen.get("adj_add", [])] + [[a, b, "both"] for a, b in legs],

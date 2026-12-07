@@ -27,6 +27,7 @@ MIN_PIXELS = 30
 GROW_PX = 6  # border lines up to ~2*GROW_PX wide are absorbed into neighbouring provinces
 MIN_BORDER = 4  # pixel-pairs of shared edge needed to call two provinces adjacent
 RESERVED = {"VIA", "ALL", "UNO"}
+TOKEN_STYLES = ("standard", "heraldic")
 CODE_RE = re.compile(r"^[A-Z]{3}$")
 COAST_RE = re.compile(r"^[A-Z]{2}$")
 POWER_RE = re.compile(r"^[A-Z][A-Z_]{1,15}$")
@@ -98,6 +99,13 @@ def normalize_spec(raw: dict, res: Result) -> dict:
     if not isinstance(spec["color_tolerance"], int) or not (0 <= spec["color_tolerance"] <= 40):
         e.append("color_tolerance must be a whole number from 0 to 40.")
         spec["color_tolerance"] = 10
+    # optional: how the board draws units. "heraldic" = shields for armies, longships for fleets.
+    tokens = raw.get("tokens") or "standard"
+    if tokens in TOKEN_STYLES:
+        if tokens != "standard":
+            spec["tokens"] = tokens
+    else:
+        e.append(f"tokens must be one of {', '.join(TOKEN_STYLES)}; got {json.dumps(tokens)}.")
 
     codes, names, colors = set(), set(), {}
     for i, p in enumerate(raw.get("provinces") or []):
@@ -697,6 +705,8 @@ def build(spec_raw: dict, mask_png: bytes, has_display: bool = False) -> Result:
         "provinces": geo_provs, "coasts": coasts_geo, "decor": decor, "labels": labels_geo,
         "powers": [{"name": pw["name"], "adjective": pw["adjective"], "color": pw["color"]} for pw in spec["powers"]],
     }
+    if spec.get("tokens"):
+        res.geometry["tokens"] = spec["tokens"]
     # Build sites differ from the starting centers (and builds aren't anywhere): send the homes so the board can
     # ring each home center in its builders' colors. Otherwise the center fill already says it.
     if not spec["build_anywhere"] and any(set(pw.get("centers", pw["homes"])) != set(pw["homes"]) for pw in spec["powers"]):

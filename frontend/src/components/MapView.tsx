@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { MapModel, mix, parseOrder, powerColor, prov } from "../orders";
 import type { BoardState } from "../types";
+import { HeraldicToken } from "../heraldry";
 
 const LAND = "#ece3cc";
 const WATER = "#a9cbdf";
@@ -59,8 +60,14 @@ function Icon({ type }: { type: string }) {
   );
 }
 
-function UnitToken({ x, y, type, power, k, dislodged, ghost }: { x: number; y: number; type: string; power: string; k: number; dislodged?: boolean; ghost?: boolean }) {
+function UnitToken({ x, y, type, power, k, dislodged, ghost, style }: { x: number; y: number; type: string; power: string; k: number; dislodged?: boolean; ghost?: boolean; style?: string }) {
   const r = dislodged ? 20 : 27;
+  if (style === "heraldic")
+    return (
+      <g transform={`translate(${x} ${y}) scale(${k})`} opacity={ghost ? 0.6 : 1}>
+        <HeraldicToken type={type} power={power} color={powerColor(power)} dislodged={dislodged} ghost={ghost} />
+      </g>
+    );
   return (
     <g transform={`translate(${x} ${y}) scale(${k})`} opacity={ghost ? 0.6 : 1}>
       <circle r={r + 1.5} cy={2.5} fill="#000" opacity={0.28} />
@@ -188,7 +195,7 @@ function OrderGlyph({ o, unitPos, map }: { o: DrawnOrder; unitPos: Map<string, [
   }
   if (p.kind === "B") {
     const at = map.posOf(p.loc);
-    return <UnitToken x={at[0]} y={at[1]} type={p.utype!} power={o.power} k={k} ghost />;
+    return <UnitToken x={at[0]} y={at[1]} type={p.utype!} power={o.power} k={k} ghost style={map.geo.tokens} />;
   }
   return null;
 }
@@ -605,13 +612,13 @@ export default function MapView({ map, board, orders = [], highlights, selected,
             .filter((u) => !u.dislodged)
             .map((u) => {
               const [x, y] = map.posOf(u.loc);
-              return <UnitToken key={`${u.power}-${u.loc}`} x={x} y={y} type={u.type} power={u.power} k={k} />;
+              return <UnitToken key={`${u.power}-${u.loc}`} x={x} y={y} type={u.type} power={u.power} k={k} style={geo.tokens} />;
             })}
           {units
             .filter((u) => u.dislodged)
             .map((u) => {
               const [x, y] = map.posOf(u.loc, true);
-              return <UnitToken key={`d-${u.power}-${u.loc}`} x={x} y={y} type={u.type} power={u.power} k={k} dislodged />;
+              return <UnitToken key={`d-${u.power}-${u.loc}`} x={x} y={y} type={u.type} power={u.power} k={k} dislodged style={geo.tokens} />;
             })}
         </g>
 
