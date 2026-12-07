@@ -436,7 +436,7 @@ function TopBar({
         {game.status === "active" && <span className="muted"> · {game.phase_label}</span>}
       </div>
       <div className="right">
-        {game.status === "active" && <Countdown deadline={game.deadline_at} skew={skew} />}
+        {game.status === "active" && <Countdown deadline={game.deadline_at} skew={skew} waits={game.missed_orders === "wait"} />}
         {!phone && canTimer && (
           <button className="btn ghost small" onClick={() => setTimer(true)} title="Adjust the move timer">
             Timer
@@ -635,7 +635,13 @@ function OrdersTab(props: OrdersTabProps) {
           : game.ready || !iNeed
             ? "Everyone else is ready."
             : ""}{" "}
-        The phase resolves when everyone is ready{game.deadline_at ? " or the clock runs out" : ""}.
+        The phase resolves when everyone is ready
+        {game.deadline_at
+          ? game.missed_orders === "wait"
+            ? ", or when the clock runs out and everyone has entered orders"
+            : " or the clock runs out"
+          : ""}
+        .
       </p>
 
       <div className="draw">

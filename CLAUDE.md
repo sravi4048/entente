@@ -54,6 +54,9 @@ CI (`.github/workflows/ci.yml`) runs the same checks on every push to `main` and
 - **No AI during play.** `ai_rules.py` only proposes map changes at review time; a human applies them. Adjudication stays deterministic.
 - **Games snapshot custom maps** (`games.map_text`, `games.geometry_json`) at start, so editing/unpublishing a variant never breaks a running game. Generated `.map` files are content-addressed under `DATA_DIR/maps/`.
 - Orders are private until the phase resolves; press is revealed to everyone when a game ends.
+- **Missed orders** (`games.missed_orders`, set at creation or in the Timer modal): `process` (default) resolves at
+  the deadline with missing units holding; `wait` leaves an overdue phase due until everyone owing orders has saved
+  some or marked ready (`service.missing_orders`). The scheduler retries it every tick; switching to `process` frees it.
 - **Legality of convoys is the player's job.** Order entry (click or dropdown) offers moves/supports from the
   engine, plus convoys from any coast to any coast (`engine.convoy_options`). Nothing checks for a route before
   adjudication; the engine refuses a routeless order, and `engine.process` records it as `void` in the history.

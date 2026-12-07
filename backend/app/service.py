@@ -126,6 +126,7 @@ def serialize_summary(game: Game, user_id: int) -> dict:
         "retreat_deadline_minutes": game.retreat_deadline_minutes,
         "build_deadline_minutes": game.build_deadline_minutes,
         "timezone": game.timezone or "UTC",
+        "missed_orders": game.missed_orders or "process",
         "next_deadline_minutes": game.next_deadline_minutes,
         "player_count": len(game.players),
         "my_power": me.power if me else None,
@@ -242,8 +243,16 @@ def _humans_needing_orders(game: Game, eng) -> List[GamePlayer]:
     return [p for p in game.players if p.power and engine.needs_orders(eng, p.power)]
 
 
+def missing_orders(game: Game, eng) -> List[GamePlayer]:
+    """Players who owe orders, have saved none and haven't marked ready."""
+    return [p for p in _humans_needing_orders(game, eng) if not p.ready and not json.loads(p.orders)]
+
+
 def process_if_ready(game_id: int, force: bool = False, only_if_due: bool = False) -> bool:
     """Adjudicate the current phase if everyone is ready (or `force`, i.e. deadline hit).
+
+    A game set to `missed_orders == "wait"` still holds at the deadline while anyone owing
+    orders has entered nothing; the scheduler keeps retrying and resolves it once they do.
 
     Opens its own DB session and holds the per-game lock so concurrent
     'ready' clicks and the deadline scheduler cannot double-process.
@@ -264,6 +273,8 @@ def process_if_ready(game_id: int, force: bool = False, only_if_due: bool = Fals
             eng = load_engine(game)
             waiting = _humans_needing_orders(game, eng)
             if not force and any(not p.ready for p in waiting):
+                return False
+            if force and game.missed_orders == "wait" and missing_orders(game, eng):
                 return False
 
             orders = {p.power: json.loads(p.orders) for p in game.players if p.power}

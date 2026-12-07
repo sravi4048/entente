@@ -129,6 +129,9 @@ class Game(Base):
     retreat_deadline_minutes: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     build_deadline_minutes: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     timezone: Mapped[str] = mapped_column(String(64), default="UTC")
+    # What a deadline does to players who entered nothing and didn't mark ready:
+    # "process" = resolve anyway (their units hold), "wait" = hold the phase until they enter orders.
+    missed_orders: Mapped[str] = mapped_column(String(8), default="process")
     # One-shot override set by the game admin: length of the next phase, then cleared.
     next_deadline_minutes: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     variant: Mapped[str] = mapped_column(String(40), default="classic")
@@ -229,6 +232,7 @@ def _add_missing_columns() -> None:
         "next_deadline_minutes": "INTEGER",
         "retreat_deadline_minutes": "INTEGER",
         "build_deadline_minutes": "INTEGER",
+        "missed_orders": "VARCHAR(8) DEFAULT 'process'",
     }
     with engine.begin() as conn:
         for col, ddl in adds.items():

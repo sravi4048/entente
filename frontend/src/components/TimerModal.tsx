@@ -151,6 +151,24 @@ export default function TimerModal({ game, skew, onClose, onChange, onError }: P
           <p className="muted small">Applies from the next phase. Use the controls above to change the current one.</p>
         </section>
 
+        {game.deadline_minutes !== null && (
+          <section>
+            <h3>Missed orders</h3>
+            <select
+              value={game.missed_orders}
+              disabled={busy}
+              onChange={(e) => send({ missed_orders: e.target.value })}
+            >
+              <option value="process">Resolve at the deadline anyway (their units hold)</option>
+              <option value="wait">Wait for anyone who hasn't entered orders</option>
+            </select>
+            <p className="muted small">
+              When waiting, an overdue phase resolves as soon as everyone has saved orders or marked ready. Applies right away,
+              including to a phase that is already overdue.
+            </p>
+          </section>
+        )}
+
         <div className="row end">
           <button className="btn ghost" onClick={onClose}>
             Done

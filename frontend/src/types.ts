@@ -26,6 +26,8 @@ export interface GameSummary {
   retreat_deadline_minutes: number | null;
   build_deadline_minutes: number | null;
   timezone: string;
+  /** At the deadline: resolve without players who entered nothing, or wait for them. */
+  missed_orders: "process" | "wait";
   next_deadline_minutes: number | null;
   player_count: number;
   my_power: Power | null;
