@@ -8,16 +8,8 @@ const S = ({ d, w = 2.4 }: { d: string; w?: number }) => (
   <path d={d} fill="none" stroke={W} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" />
 );
 
-const ring = (n: number, r1: number, r2: number, rot = 0) =>
-  "M" +
-  Array.from({ length: n * 2 }, (_, i) => {
-    const r = i % 2 ? r2 : r1;
-    const a = (Math.PI / n) * i + rot;
-    return `${(r * Math.cos(a)).toFixed(2)} ${(r * Math.sin(a)).toFixed(2)}`;
-  }).join(" L") +
-  " Z";
 
-const MANE = ring(12, 11.5, 8.5, -Math.PI / 2);
+const MANE = "M-2.80 -13.00 L-1.62 -11.23 L0.34 -12.08 L0.37 -9.95 L2.48 -9.61 L1.36 -7.80 L2.94 -6.37 L1.02 -5.46 L1.58 -3.40 L-0.53 -3.67 L-1.17 -1.63 L-2.80 -3.00 L-4.43 -1.63 L-5.07 -3.67 L-7.18 -3.40 L-6.62 -5.46 L-8.54 -6.37 L-6.96 -7.80 L-8.08 -9.61 L-5.97 -9.95 L-5.94 -12.08 L-3.98 -11.23 Z";
 const SUN_RAYS = Array.from({ length: 12 }, (_, i) => {
   const a = (Math.PI / 6) * i;
   const p = (r: number, t: number) => `${(r * Math.cos(t)).toFixed(2)} ${(r * Math.sin(t)).toFixed(2)}`;
@@ -48,11 +40,12 @@ const SIGILS: Record<string, (c: string) => ReactNode> = {
       <S d="M-5 -3 Q-12 -3 -11 3 M5 -3 Q12 -3 11 3" w={2} />
     </>
   ),
+  // a lion rampant
   lion: (c) => (
     <>
+      <path d="M0 -7 L2.8 -5.2 Q4.6 -2.4 5.4 0.6 Q6.6 2.4 7.6 1.8 Q9.4 -0.4 9.2 -4.2 Q9 -6.6 10.6 -8 Q12.4 -8.6 12.4 -6.8 Q11 -7.2 10.6 -5.4 Q11 -1 9 2.6 Q8 4 7.2 4.4 L7.6 7 Q8.4 9.6 10.2 10.6 L10.2 11.8 L5.8 11.8 L5.6 10.4 L4.4 7.6 Q3.4 7.6 2.2 8.4 L-0.6 9.8 L-2.4 9.4 L-1.8 8.2 L1 6.4 Q0.6 3.6 0.4 1.6 Q-1.4 0.4 -2.6 -0.6 L-5.8 0.6 L-8.6 1 L-9.2 0 L-8.4 -0.8 L-5.4 -2 L-4.4 -3 L-7.4 -3.2 L-9.8 -3 L-10.4 -4 L-9.2 -4.4 L-6 -4.6 L-4 -5 Z M10.4 -7.6 L10.4 -10.6 L11.6 -8.8 L12.8 -10.4 L12.8 -7.6 Z M-5.8 -9.6 L-9.8 -8.8 L-10.4 -7 L-8.6 -6.6 L-10 -5.6 L-6.6 -4.6 Z" fill={W} />
       <path d={MANE} fill={W} />
-      <circle r={6.3} cy={0.5} fill={c} />
-      <path d="M-3.6 -1.4 L-1.2 -0.6 L-3.4 0.6 Z M3.6 -1.4 L1.2 -0.6 L3.4 0.6 Z M-2 2.5 H2 L0 5 Z" fill={W} />
+      <circle cx={-6.4} cy={-8.2} r={0.6} fill={c} />
     </>
   ),
   fish: (c) => (
@@ -61,16 +54,17 @@ const SIGILS: Record<string, (c: string) => ReactNode> = {
       <circle cx={-5.5} cy={-1} r={1.3} fill={c} />
     </g>
   ),
-  // moon-and-falcon
+  // moon-and-falcon: a falcon in the field colour on a white moon
   falcon: (c) => (
     <>
-      <path d="M1 -11.5 A11.5 11.5 0 1 0 1 11.5 A13 13 0 0 1 1 -11.5 Z" fill={W} />
-      <g transform="translate(3 1.6) scale(0.95)" fill={W} stroke={c} strokeWidth={2.4} paintOrder="stroke" strokeLinejoin="round">
-        <path d="M-1.5 -2 L-12 -11 L-9.2 -4.6 L-11.4 -4 L-7 0.2 L-2.5 2 Z M1.5 -2 L12 -11 L9.2 -4.6 L11.4 -4 L7 0.2 L2.5 2 Z" />
-        <path d="M-2.7 -3 Q0 -5.2 2.7 -3 L2.4 4 L4.2 9.4 L1.2 8.2 L0 11.4 L-1.2 8.2 L-4.2 9.4 L-2.4 4 Z" />
-        <path d="M0.4 -8.4 A2.8 2.8 0 1 1 0.4 -2.8 A2.8 2.8 0 1 1 0.4 -8.4 Z M2.8 -6.8 L5.4 -6 L3.8 -4.4 L2.6 -4.8 Z" />
+      <circle r={12} fill={W} />
+      <g fill={c} transform="translate(0 0.6) scale(0.8)">
+        <path d="M-2 -3.4 L-6 -7 L-11 -12 L-10.4 -9 L-12.4 -8.8 L-10.8 -6.4 L-12.6 -5.6 L-10.4 -3.8 L-11.4 -2.6 L-6.6 -0.6 L-2.6 1.2 Z M2 -3.4 L6 -7 L11 -12 L10.4 -9 L12.4 -8.8 L10.8 -6.4 L12.6 -5.6 L10.4 -3.8 L11.4 -2.6 L6.6 -0.6 L2.6 1.2 Z" />
+        <path d="M-2.8 -4.2 Q0 -5.6 2.8 -4.2 L3 3 Q2 6 0 6.6 Q-2 6 -3 3 Z M-2 5.4 L-4.2 10.6 L-1.4 9.4 L0 11.6 L1.4 9.4 L4.2 10.6 L2 5.4 Z" />
+        <circle cx={0.3} cy={-6.4} r={2.3} />
+        <path d="M1.8 -8 Q5.4 -8.2 5.6 -5.2 Q4.8 -6.2 2.4 -5.4 Z" />
+        <circle cx={1} cy={-7} r={0.55} fill={W} />
       </g>
-      <circle cx={4.6} cy={-4.4} r={0.7} fill={c} />
     </>
   ),
   crown: () => (
