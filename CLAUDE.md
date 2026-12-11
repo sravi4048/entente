@@ -8,6 +8,12 @@ Owner: Shravan (admin account; approves uploaded maps).
   - `app/engine.py` — the ONLY module in `app/` that talks to the rules engine. (Dev scripts in `scripts/` and tests may use it directly; `westeros_balance.py` imports `app.engine` so its bots get the on-demand convoy search.)
   - `app/service.py` — game lifecycle (start, adjudicate, deadlines, draws, press visibility).
   - `app/api.py` — auth, friends, games, orders, press. `app/variants_api.py` — map upload/review/AI.
+  - `app/stats.py` — fun stats (centers taken, convoys, builds…; deliberately no "stabs": betrayal lives in press, not orders) computed from `engine_state` history alone
+    (no engine, no map, no schema), memoised per `(game id, updated_at)`. `app/stats_api.py` serves
+    `GET /games/{id}/stats` (members) and `GET /stats/leaderboard` (totals only). UI: the game's Stats tab
+    (`components/StatsPanel.tsx`) and the lobby's Leaderboard pane (`pages/Leaderboard.tsx`). Badges (`stats.BADGES`)
+    are condition-based, go only to played powers, and some wait for the game to end; their medals are original SVG
+    in `components/Medal.tsx` (shape by group, metal by difficulty, striped ribbon, engraved device).
   - `app/mapbuild.py` — uploaded map (mask PNG + spec) → engine `.map` text + render geometry + report.
   - `app/variants/` — `registry.py` (built-in + uploaded variants), `mapgeom.py` (SVG → mask), `ai_rules.py`.
   - `app/maps/<slug>/` — built-in variants, one folder each, named by its slug; all live without review. Finished

@@ -114,6 +114,6 @@ export default function App() {
   if (edit) return <MapUpload key={edit[1]} replace={edit[1]} />;
   const mapPage = hash.match(/^#\/maps\/([a-z0-9-]+)/);
   if (mapPage) return <MapDetail key={mapPage[1]} slug={mapPage[1]} me={me} />;
-  const pane = hash.startsWith("#/variants") ? "variants" : hash.startsWith("#/review") && me.is_admin ? "review" : "classic";
+  const pane = hash.startsWith("#/stats") ? "stats" : hash.startsWith("#/variants") ? "variants" : hash.startsWith("#/review") && me.is_admin ? "review" : "classic";
   return <Lobby me={me} onLogout={logout} pane={pane} />;
 }

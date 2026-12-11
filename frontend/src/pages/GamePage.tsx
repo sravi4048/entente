@@ -5,6 +5,7 @@ import FormingRoom from "../components/FormingRoom";
 import MapView, { type DrawnOrder } from "../components/MapView";
 import PowersPanel from "../components/PowersPanel";
 import PressPanel from "../components/PressPanel";
+import StatsPanel from "../components/StatsPanel";
 import TimerModal from "../components/TimerModal";
 import { useLive } from "../live";
 import { OrderControls, OrderSelect, useOrderEntry } from "../orderEntry";
@@ -14,7 +15,7 @@ import DeleteGameModal from "../components/DeleteGameModal";
 import { PHONE_QUERY, SheetHandle, useMedia, useSheet } from "../sheet";
 import { AdjacencyLegend, SandboxView, useAdjacency } from "./Sandbox";
 
-type Tab = "orders" | "press" | "powers" | "history";
+type Tab = "orders" | "press" | "powers" | "history" | "stats";
 const NO_ORDERS: Record<string, string[]> = {};
 
 export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief }) {
@@ -330,9 +331,9 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
         <aside className={`side${sheet.className}`} ref={sheet.ref} style={sheet.style}>
           <SheetHandle sheet={sheet} label="panel" />
           <nav className="tabs">
-            {(["orders", "press", "powers", "history"] as Tab[]).map((t) => (
+            {(["orders", "press", "powers", "history", "stats"] as Tab[]).map((t) => (
               <button key={t} className={tab === t ? "on" : ""} onClick={() => openTab(t)}>
-                {t === "orders" ? "Orders" : t === "press" ? "Press" : t === "powers" ? "Powers" : "History"}
+                {t === "orders" ? "Orders" : t === "press" ? "Press" : t === "powers" ? "Powers" : t === "history" ? "History" : "Stats"}
                 {t === "press" && unread > 0 && (tab !== "press" || (phone && sheet.state === "peek")) && <span className="badge">{unread}</span>}
               </button>
             ))}
@@ -369,6 +370,7 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
               <PressPanel game={game} messages={messages} onSend={sendMessage} onUnread={setUnread} active={tab === "press" && !(phone && sheet.state === "peek")} />
             </div>
             {tab === "powers" && <PowersPanel game={game} board={shownBoard} />}
+            {tab === "stats" && <StatsPanel gameId={gameId} phase={game.phase} myPower={game.my_power} locName={locName} />}
             {tab === "history" && (
               <div className="histlist">
                 {!history.length && <p className="muted">Nothing has happened yet.</p>}
