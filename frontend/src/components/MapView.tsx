@@ -540,7 +540,8 @@ export default function MapView({ map, board, orders = [], highlights, selected,
             ),
           )}
           {Object.entries(geo.provinces).map(([id, p]) => {
-            const o = owner[id];
+            // A supply center is shaded by its owner, which only changes after a Fall turn; other provinces follow influence.
+            const o = p.sc ? scOwner[id] : owner[id];
             const water = isWater(p.type);
             if (image)
               return <path key={id} d={p.d} fill={o && !water ? powerColor(o) : "none"} fillOpacity={0.42} stroke="none" />;

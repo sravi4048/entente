@@ -163,7 +163,15 @@ export default function PressPanel({ game, messages, onSend, onUnread, active }:
             </button>
           </form>
         ) : (
-          <div className="compose muted small">{finished ? "The game is over — all press is now revealed." : "You can't post here."}</div>
+          <div className="compose muted small">
+            {finished
+              ? "The game is over — all press is now revealed."
+              : game.press === "none"
+                ? "This is a no-press game: the lobby chat above stays readable, but no messages can be sent during play."
+                : !me
+                  ? "Only players with a power can post."
+                  : "You can't post here."}
+          </div>
         )}
       </div>
     </div>
