@@ -4,6 +4,7 @@ import { ChangePasswordModal, ResetLinkModal } from "../components/AccountModals
 import { Countdown, PowerChip, Toast } from "../components/bits";
 import MapView from "../components/MapView";
 import { useLive } from "../live";
+import Leaderboard from "./Leaderboard";
 import { deadlineLabel, PHASE_LENGTHS, registerPowers, titleCase, useMap } from "../orders";
 import type { BoardState, FriendsList, GameDetail, GameSummary, Invite, UserBrief, VariantInfo } from "../types";
 
@@ -22,7 +23,7 @@ export interface VariantLists {
   queue: VariantInfo[];
 }
 
-type Pane = "classic" | "variants" | "review";
+type Pane = "classic" | "variants" | "review" | "stats";
 
 export default function Lobby({ me, onLogout, pane }: { me: UserBrief; onLogout: () => void; pane: Pane }) {
   const [games, setGames] = useState<GameSummary[] | null>(null);
@@ -155,6 +156,9 @@ export default function Lobby({ me, onLogout, pane }: { me: UserBrief; onLogout:
           Variants &amp; custom maps
           {pane !== "variants" && otherNeeds > 0 && <span className="badge">{otherNeeds}</span>}
         </a>
+        <a href="#/stats" className={pane === "stats" ? "on" : ""}>
+          Leaderboard
+        </a>
         {me.is_admin && (
           <a href="#/review" className={pane === "review" ? "on" : ""}>
             Review queue
@@ -163,6 +167,9 @@ export default function Lobby({ me, onLogout, pane }: { me: UserBrief; onLogout:
         )}
       </nav>
 
+      {pane === "stats" ? (
+        <Leaderboard />
+      ) : (
       <main className="lobby-grid">
         <section>
           {pane === "review" ? (
@@ -347,6 +354,7 @@ export default function Lobby({ me, onLogout, pane }: { me: UserBrief; onLogout:
           </div>
         </aside>
       </main>
+      )}
 
       <footer className="foot muted small">
         Rules adjudicated by the open-source <a href="https://github.com/diplomacy/diplomacy">diplomacy</a> engine (AGPL-3.0).

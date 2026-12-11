@@ -176,3 +176,64 @@ export interface VariantDetail extends VariantInfo {
   ai?: { summary?: string; changes?: AIChange[]; unenforceable?: { rule: string; explanation: string }[]; error?: string; model?: string } | null;
   ai_enabled?: boolean;
 }
+
+// ---- stats
+
+export interface StatDef {
+  key: string;
+  label: string;
+  help: string;
+  group: string;
+  low_is_good: boolean;
+}
+
+export interface BadgeDef {
+  key: string;
+  name: string;
+  help: string;
+  group: string;
+  at_end: boolean;
+}
+
+export type StatLine = Record<string, number>;
+
+export interface StatEvent {
+  phase: string;
+  kind: "take" | "home" | "regain" | "eliminated";
+  power: string;
+  other: string | null;
+  center: string | null;
+}
+
+export interface GameStats {
+  powers: Record<string, StatLine>;
+  events: StatEvent[];
+  rivalries: { power: string; other: string; taken: number }[];
+  awards: { title: string; stat: string; blurb: string; value: number; powers: string[] }[];
+  badges: { key: string; powers: string[] }[];
+  badge_catalog: BadgeDef[];
+  eliminated: Record<string, string>;
+  phases_played: number;
+  players: Record<string, UserBrief>;
+  catalog: StatDef[];
+}
+
+export interface LeaderRow extends Record<string, unknown> {
+  user: UserBrief;
+  games: number;
+  finished: number;
+  solos: number;
+  draws: number;
+  eliminated: number;
+  score: number;
+  avg_final: number | null;
+}
+
+export interface Leaderboard {
+  scope: "all" | "finished";
+  rows: LeaderRow[];
+  records: Record<string, { value: number; user: UserBrief; power: string; game: { id: number; name: string; member: boolean } }>;
+  rivalries: { taker: UserBrief; loser: UserBrief; taken: number }[];
+  catalog: StatDef[];
+  me: number;
+}

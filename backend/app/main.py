@@ -9,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import service
 from .api import router
+from .stats_api import router as stats_router
 from .variants_api import router as variants_router
 from .auth import COOKIE_NAME, user_from_token
 from .config import SCHEDULER_INTERVAL_SECONDS, STATIC_DIR
@@ -58,6 +59,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Entente", lifespan=lifespan)
 app.include_router(router)
 app.include_router(variants_router)
+app.include_router(stats_router)
 
 
 @app.get("/healthz")
