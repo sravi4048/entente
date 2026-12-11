@@ -333,7 +333,7 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
             {(["orders", "press", "powers", "history"] as Tab[]).map((t) => (
               <button key={t} className={tab === t ? "on" : ""} onClick={() => openTab(t)}>
                 {t === "orders" ? "Orders" : t === "press" ? "Press" : t === "powers" ? "Powers" : "History"}
-                {t === "press" && unread > 0 && (tab !== "press" || sheet.state === "peek") && <span className="badge">{unread}</span>}
+                {t === "press" && unread > 0 && (tab !== "press" || (phone && sheet.state === "peek")) && <span className="badge">{unread}</span>}
               </button>
             ))}
           </nav>
@@ -366,7 +366,7 @@ export default function GamePage({ gameId, me }: { gameId: number; me: UserBrief
               />
             </div>
             <div style={{ display: tab === "press" ? "block" : "none" }} className="fill">
-              <PressPanel game={game} messages={messages} onSend={sendMessage} onUnread={setUnread} active={tab === "press" && sheet.state !== "peek"} />
+              <PressPanel game={game} messages={messages} onSend={sendMessage} onUnread={setUnread} active={tab === "press" && !(phone && sheet.state === "peek")} />
             </div>
             {tab === "powers" && <PowersPanel game={game} board={shownBoard} />}
             {tab === "history" && (
